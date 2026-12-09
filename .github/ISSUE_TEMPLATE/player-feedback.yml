@@ -1,0 +1,44 @@
+name: Оценить Zombi Craft
+description: Поставьте оценку и расскажите о своём опыте игры.
+title: "Отзыв об игре — "
+body:
+  - type: dropdown
+    id: rating
+    attributes:
+      label: Как вам игра?
+      description: Выберите оценку от 1 (совсем не понравилась) до 5 (очень понравилась).
+      options:
+        - "1"
+        - "2"
+        - "3"
+        - "4"
+        - "5"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: В каком режиме вы играли?
+      options:
+        - Одиночная игра
+        - По сети за общую деревню
+        - По сети за своё поселение
+        - По сети за нежить
+        - Не удалось начать игру
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: На каком устройстве вы играли?
+      placeholder: Например, ноутбук с Windows 11 в Firefox или телефон с Android 14 в приложении
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Что стоит сохранить или улучшить?
+      description: Опишите один момент из игры и то, что вы хотели бы видеть в следующей версии.
+      placeholder: Например, во время первой осады я долго искал повреждённые ворота. Хотелось бы видеть их на мини-карте.
+    validations:
+      required: true

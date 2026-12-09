@@ -1,0 +1,22 @@
+name: Player feedback every five hours
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: read
+
+jobs:
+  feedback:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Review open player ratings when the five-hour interval is due
+        run: python3 tools/report/player-feedback.py
+        env:
+          GH_TOKEN: ${{ github.token }}
