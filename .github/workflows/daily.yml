@@ -1,0 +1,41 @@
+name: Daily game and site review
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-game-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check live pages, release files and visitor statistics
+        id: live
+        run: python3 tools/report/daily.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METRIKA_COUNTER_ID: ${{ vars.METRIKA_COUNTER_ID }}
+          METRIKA_READ_TOKEN: ${{ secrets.METRIKA_READ_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - name: Test game mechanics
+        run: node --test src/*/*.test.js
+      - name: Build game and site
+        run: npm run build
+      - name: Surface problems detected by the live checks
+        if: steps.live.outputs.healthy == 'false'
+        run: exit 1

@@ -27,6 +27,8 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm run build
+        env:
+          VITE_METRIKA_ID: ${{ vars.METRIKA_COUNTER_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
