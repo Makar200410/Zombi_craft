@@ -22,4 +22,12 @@ jobs:
           node-version: 22
       - name: Verify registration, feedback processing, and deduplication
         shell: powershell
-        run: .\tools\windows\Test-ZombiCraftScheduledTask.ps1
+        run: |
+          try {
+            .\tools\windows\Test-ZombiCraftScheduledTask.ps1
+            if ($LASTEXITCODE -ne 0) { throw "Child runner returned $LASTEXITCODE" }
+          } catch {
+            $detail = ($_.Exception.Message + ' ' + $_.ScriptStackTrace) -replace '[\r\n]+',' '
+            Write-Host "::error title=Windows validation::$detail"
+            throw
+          }
