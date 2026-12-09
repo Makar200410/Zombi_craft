@@ -107,6 +107,9 @@ def report():
 if __name__ == '__main__':
     result, problems = report()
     print(result)
+    for line in result.splitlines():
+        if line.startswith(('- Метрика за ', '- Данные о визитах', '- Данные о посетителях')):
+            print('::notice title=Metrika report::' + line[2:])
     if output := os.getenv('GITHUB_STEP_SUMMARY'):
         with Path(output).open('a') as summary:
             summary.write(result)
