@@ -130,3 +130,7 @@ dialog img{display:block;width:auto;max-width:100%;max-height:72vh;object-fit:co
 .consent p{font-size:13px;margin:6px 0 12px}
 .consent button{background:var(--bg);border:1px solid var(--line);padding:5px 12px;font-size:14px}
 .consent button:first-of-type{color:var(--green)}
+
+.invite{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:24px}
+.invite button{border:1px solid var(--line);background:var(--panel);padding:8px 14px;font-size:14px}
+.invite span{color:var(--muted);font-size:13px;overflow-wrap:anywhere}

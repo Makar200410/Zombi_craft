@@ -16,7 +16,13 @@ function start() {
   const ym = window.ym ||= function () { (ym.a ||= []).push(arguments); };
   ym.l = Date.now();
   ym(counter, 'init', { defer: true, clickmap: false, trackLinks: false, webvisor: false });
-  ym(counter, 'hit', location.origin + location.pathname, { referer: document.referrer.split(/[?#]/)[0] });
+  const page = new URL(location.origin + location.pathname);
+  const query = new URLSearchParams(location.search);
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) {
+    const value = query.get(key);
+    if (value && /^[a-z0-9_-]{1,50}$/i.test(value)) page.searchParams.set(key, value);
+  }
+  ym(counter, 'hit', page.href, { referer: document.referrer.split(/[?#]/)[0] });
   const script = document.createElement('script');
   script.async = true;
   script.src = 'https://mc.yandex.ru/metrika/tag.js';

@@ -74,3 +74,19 @@ document.addEventListener('keydown', event => {
     toggle.focus();
   }
 });
+
+document.querySelector('#invite-friends').addEventListener('click', async () => {
+  const url = new URL('https://makar200410.github.io/Zombi_craft/?utm_source=player&utm_medium=share');
+  url.hash = 'coop';
+  const status = document.querySelector('#invite-status');
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'Zombi Craft', text: 'Строим деревню вместе или поведёшь нежить на штурм?', url: url.href });
+    } else {
+      await navigator.clipboard.writeText(url.href);
+      status.textContent = 'Ссылка для друзей скопирована.';
+    }
+  } catch (error) {
+    if (error.name !== 'AbortError') status.textContent = url.href;
+  }
+});
