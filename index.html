@@ -1,38 +1,93 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0f1a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <link rel="icon" type="image/png" href="./favicon.png" />
-  <link rel="apple-touch-icon" href="./icon-512.png" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <title>Zombi Craft — Осада нежити</title>
-  <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; background: #05070d; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-    #game-root { position: fixed; inset: 0; }
-    #game-canvas { display: block; position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
-    #loader { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-      background: radial-gradient(ellipse at 50% 40%, #1c2a1c 0%, #0a0f0a 60%, #030503 100%); color: #e8e0c8; font-family: 'Trebuchet MS', system-ui, sans-serif; transition: opacity .7s; }
-    #loader.hidden { opacity: 0; pointer-events: none; }
-    #loader h1 { margin: 0; font-size: clamp(34px, 8vw, 72px); letter-spacing: 4px; color: #b8e05a; text-shadow: 0 4px 0 #2a3a12, 0 0 30px rgba(140, 220, 60, .35); font-weight: 900; }
-    #loader .sub { opacity: .7; letter-spacing: 3px; font-size: 13px; text-transform: uppercase; }
-    #loader .track { width: min(420px, 80vw); height: 14px; background: #111; border: 2px solid #3a4a2a; border-radius: 3px; overflow: hidden; }
-    #loader-bar { height: 100%; width: 0; background: linear-gradient(90deg, #5a8a2a, #b8e05a); transition: width .2s; }
-    #loader-label { font-size: 14px; opacity: .8; min-height: 18px; }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111510">
+  <meta name="description" content="Zombi Craft — воксельная стратегия для компании. Стройте деревню вместе, управляйте своим поселением или возглавьте осаду нежити.">
+  <link rel="canonical" href="https://makar200410.github.io/Zombi_craft/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="Zombi Craft — кто из друзей возглавит орду?">
+  <meta property="og:description" content="Стройте деревню вместе, правьте соседним поселением или ведите нежить на осаду. Играйте в браузере и скачивайте для Windows и Android.">
+  <meta property="og:url" content="https://makar200410.github.io/Zombi_craft/">
+  <meta property="og:image" content="https://makar200410.github.io/Zombi_craft/site/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Закат над поселением в Zombi Craft. Кадр из игры.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="./favicon.png">
+  <title>Zombi Craft — Стратегия выживания</title>
+  <link rel="stylesheet" href="./src/site/site.css">
+  <script type="module" src="./src/site/game-links.js"></script>
+  <script type="module" src="./src/site/site.js"></script>
 </head>
 <body>
-  <div id="game-root"></div>
-  <div id="ui"></div>
-  <div id="loader">
-    <h1>ZOMBI CRAFT</h1>
-    <div class="sub">Строй • Исследуй • Выживай</div>
-    <div class="track"><div id="loader-bar"></div></div>
-    <div id="loader-label">Загрузка…</div>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 36 40"><path fill="currentColor" fill-rule="evenodd" d="M18 1 34 9v20L18 39 2 29V9Zm0 4L7 10.5 18 16l11-5.5Zm-12 9v12l10 6V19Zm14 5v13l10-6V14Z"/><path fill="currentColor" d="m6 17 7 3v6l-7-3zm17 4 7-3v5l-7 4z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  <symbol id="launch" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="m6 3 15 9-15 9z"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.4"/></symbol>
+  <symbol id="zoom" viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6m16-10-7 7M4 20l7-7"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></symbol>
+  <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3m0 1h7l2 2h7l-3 5 3 4h-8l-2-2H4"/></symbol>
+  <symbol id="night" viewBox="0 0 24 24"><path d="M19 16A9 9 0 0 1 8 4 9 9 0 1 0 20 16Z"/><path d="M17 3v5m-2.5-2.5h5"/></symbol>
+</svg>
+<a class="skip" href="#about">К содержанию</a>
+<header class="top">
+  <div class="wrap nav-row">
+    <a class="brand" href="#top" aria-label="Zombi Craft, на главную"><svg aria-hidden="true"><use href="#mark"/></svg><span>ZOMBI<span class="lime">CRAFT</span></span></a>
+    <nav aria-label="Основное меню"><a href="#about">Об игре</a><a href="#coop">Сетевая игра</a><a href="#gallery">Галерея</a></nav>
+    <a class="nav-play" href="./play.html" data-goal="play_click">Играть <svg class="ic"><use href="#launch"/></svg></a>
+    <button type="button" class="menu-toggle" aria-label="Открыть меню" aria-expanded="false" aria-controls="mobile-nav"><span></span><span></span></button>
   </div>
-  <script type="module" src="/src/main.js"></script>
-</body>
-</html>
+  <nav id="mobile-nav" aria-label="Мобильное меню" hidden><a href="#about">Об игре</a><a href="#coop">Сетевая игра</a><a href="#gallery">Галерея</a></nav>
+</header>
+<main id="top">
+  <section class="hero" aria-labelledby="hero-title">
+    <img class="hero-photo" src="./site/hero.webp" alt="Панорама воксельного мира Zombi Craft" fetchpriority="high">
+    <div class="shade"></div>
+    <div class="wrap hero-content">
+      <div class="kicker"><i class="slashes" aria-hidden="true"></i> Стратегия выживания</div>
+      <h1 id="hero-title">ZOMBI<br><em>CRAFT</em></h1>
+      <p>Воксельная стратегия для компании. Развивайте деревню вместе с друзьями и держите оборону, когда наступит ночь.</p>
+      <div class="hero-actions"><a class="action solid" href="./play.html" data-goal="play_click"><svg class="ic"><use href="#play"/></svg>Играть в браузере</a><a class="action outline" href="#coop"><svg class="ic"><use href="#users"/></svg>Как играть вместе</a><a class="action outline" href="#download">Скачать игру ↓</a></div>
+    </div>
+    <div class="wrap hero-bottom"><span class="photo-note"><svg class="ic"><use href="#camera"/></svg> Кадр из игры</span><div class="shot-controls"><span class="count"><b id="current-shot">01</b> / 04</span><button type="button" class="prev" data-prev aria-label="Предыдущий кадр"><svg class="ic"><use href="#arrow"/></svg></button><button type="button" data-next aria-label="Следующий кадр"><svg class="ic"><use href="#arrow"/></svg></button></div></div>
+    <div class="hero-progress" aria-hidden="true"><span></span></div>
+  </section>
+  <section class="wrap section about" id="about">
+    <div class="kicker"><i class="slashes" aria-hidden="true"></i> Об игре</div>
+    <div class="section-intro"><h2>Одна деревня.<br><em>Общая оборона.</em></h2><p>Днём решайте, куда направить жителей и на что потратить запасы. Ночью берите оружие в руки: нежить ломает стены и пробивается к деревне.</p></div>
+    <div class="strategy-grid">
+      <article><svg class="feature-icon"><use href="#flag"/></svg><h3>Постройте поселение</h3><p>Начните с ратуши. Отправьте лесорубов за деревом, поставьте фермы и оставьте место для стен и дозорных башен.</p></article>
+      <article><svg class="feature-icon"><use href="#users"/></svg><h3>Разделите работу</h3><p>Пока один игрок спускается за рудой, другой командует жителями и выбирает исследование для всей деревни.</p></article>
+      <article><svg class="feature-icon"><use href="#night"/></svg><h3>Переживите осаду</h3><p>Встречайте волну у стен. Держите проход мечом, прикрывайте друзей из лука или бейте по толпе магией.</p></article>
+    </div>
+  </section>
+  <section id="coop" class="coop-band"><div class="wrap section">
+    <div class="kicker"><i class="slashes" aria-hidden="true"></i> Сетевая игра</div>
+    <div class="section-intro"><h2>Выберите сторону</h2><p>В одном мире можно править вместе, развивать соседнее поселение или самому вести нежить на штурм.</p></div>
+    <div class="role-layout"><div class="role-list">
+      <details open name="side"><summary>Деревня хозяина</summary><p>У вас общие здания, жители и казна. Договоритесь, кто строит, кто добывает ресурсы, а кто готовит оборону. Открытые исследования помогают всей команде.</p></details>
+      <details name="side"><summary>Своя деревня</summary><p>В большом мире выберите свободное поселение. Развивайте его ратушу, переходите в новые эпохи и собирайте войско. С другими правителями можно заключить союз или начать войну.</p></details>
+      <details name="side"><summary>Повелитель нежити</summary><p>Играйте против деревни хозяина. Копите тёмную силу, приближайте ночь и призывайте зомби для осады.</p></details>
+    </div><img src="./site/village.webp" alt="Вид на деревню в игровом мире" loading="lazy" class="coop-photo"></div>
+    <div class="join-box"><h3>Как собраться вместе</h3><ol><li>Подключитесь к одной сети Wi-Fi или точке доступа.</li><li>Хозяин на Windows или Android выбирает «Сетевая игра» → «Открыть свой мир» и передаёт друзьям адрес.</li><li>Друзья вводят адрес в сетевом меню, выбирают сторону и подключаются. Сохранение остаётся у хозяина.</li></ol></div>
+  </div></section>
+  <section id="download" class="wrap section"><div class="kicker"><i class="slashes" aria-hidden="true"></i> Бесплатная игра</div>
+    <div class="section-intro"><h2>Скачать Zombi Craft</h2><p>Установите игру, чтобы открыть свой мир для друзей. Для сетевой партии используйте одну версию игры на всех устройствах.</p></div>
+    <div class="downloads"><a data-goal="download_android" href="https://github.com/Makar200410/Zombi_craft/releases/download/apk-latest/ZombiCraft.apk">Скачать для Android · APK ↓</a><a data-goal="download_windows" href="https://github.com/Makar200410/Zombi_craft/releases/download/win-latest/ZombiCraft-Setup.exe">Скачать для Windows · EXE ↓</a></div>
+  </section>
+  <section class="wrap section" id="gallery"><div class="kicker"><i class="slashes" aria-hidden="true"></i> Галерея</div><div class="section-intro"><h2>Кадры из игры</h2></div><div class="gallery">
+    <a href="./site/hero.webp"><img loading="lazy" src="./site/hero.webp" alt="Панорама крепости на закате"><span>Панорама мира</span></a>
+    <a href="./site/village.webp"><img loading="lazy" src="./site/village.webp" alt="Поселение с высоты"><span>Поселение</span></a>
+    <a href="./site/expedition.webp"><img loading="lazy" src="./site/expedition.webp" alt="Жители на улице у ратуши"><span>У ратуши</span></a>
+    <a href="./site/night.webp"><img loading="lazy" src="./site/night.webp" alt="Некромант с отрядом нежити на закате"><span>С приходом ночи</span></a>
+  </div></section>
+</main>
+<footer><div class="wrap"><a class="brand" href="#top"><svg aria-hidden="true"><use href="#mark"/></svg><span>ZOMBI<span class="lime">CRAFT</span></span></a><button class="privacy-setting" type="button" data-analytics-settings hidden>Настройки статистики</button><a href="#top">Наверх ↑</a></div></footer>
+<aside class="consent" data-analytics-consent hidden aria-label="Статистика сайта"><strong>Разрешить статистику?</strong><p>Яндекс Метрика поможет узнать, сколько гостей открывают игру и нажимают на скачивание. Выбор можно изменить внизу страницы.</p><button type="button" data-allow="yes">Разрешить</button> <button type="button" data-allow="no">Отклонить</button></aside>
+<dialog aria-label="Кадр из игры"><div class="dialog-toolbar"><span aria-live="polite"></span><button class="close" aria-label="Закрыть галерею">×</button></div><img alt=""><div class="dialog-controls shot-controls"><button class="prev" data-prev aria-label="Предыдущий кадр"><svg class="ic"><use href="#arrow"/></svg></button><button data-next aria-label="Следующий кадр"><svg class="ic"><use href="#arrow"/></svg></button></div></dialog>
+</body></html>

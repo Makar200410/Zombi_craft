@@ -69,7 +69,7 @@ function startLan({ port = 27015, root } = {}) {
   const server = http.createServer((req, res) => {
     // static files of the game, for browser players on the network
     let p = decodeURIComponent((req.url || '/').split('?')[0]);
-    if (p === '/' || p === '') p = '/index.html';
+    if (p === '/' || p === '' || p === '/index.html') p = '/play.html';
     const file = path.normalize(path.join(root || '.', p));
     if (!root || !file.startsWith(path.normalize(root))) { res.writeHead(404); res.end(); return; }
     fs.readFile(file, (err, data) => {

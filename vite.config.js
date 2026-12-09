@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
-  build: { target: 'es2020', chunkSizeWarningLimit: 2000 },
+  build: {
+    target: 'es2020',
+    chunkSizeWarningLimit: 2000,
+    rolldownOptions: { input: ['index.html', 'play.html'] },
+  },
   server: {
     host: true,
     allowedHosts: true,

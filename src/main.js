@@ -1,3 +1,4 @@
+import { goal } from './site/analytics.js';
 import { Game } from './core/Game.js';
 
 // All procedural art / UI icons are small 2D canvases that get read back (toDataURL, getImageData).
@@ -19,6 +20,7 @@ const progress = (p, text) => { if (bar) bar.style.width = Math.round(p * 100) +
 async function main() {
   const game = new Game();
   window.game = game;   // handy for debugging from the console
+  game.bus.once('game:begin', () => goal('game_started'));
   await game.init(progress);
   const qs = new URLSearchParams(location.search);
   await game.setup(qs.has('seed') ? { seed: +qs.get('seed') } : {}, progress);
@@ -30,7 +32,9 @@ async function main() {
 }
 
 main().catch((e) => {
+  goal('game_start_error');
   console.error(e);
+  document.querySelector('#startup-recovery').hidden = false;
   if (label) label.textContent = 'Ошибка запуска: ' + e.message;
 });
 

@@ -2,10 +2,18 @@
 
 3D-игра для браузера, ПК и Android: воксельная песочница как в Minecraft, строительство деревни как в Clash of Clans, живые жители как в моде Millénaire, оружие и магия, исследования в лаборатории и ночные волны зомби.
 
+## Играйте с друзьями
+
+Пока один игрок укрепляет деревню, другой может возглавить орду и штурмовать её ночью. В большом мире можно управлять соседним поселением и заключать союзы.
+
+[Играть в браузере](https://makar200410.github.io/Zombi_craft/play.html) · [Скачать Android APK](https://github.com/Makar200410/Zombi_craft/releases/download/apk-latest/ZombiCraft.apk) · [Скачать установщик Windows](https://github.com/Makar200410/Zombi_craft/releases/download/win-latest/ZombiCraft-Setup.exe)
+
+![Закат над крепостью — кадр из Zombi Craft](public/site/share.jpg)
+
 ## Как играть
 - **Android (APK):** https://github.com/Makar200410/Zombi_craft/releases/tag/apk-latest — скачайте `ZombiCraft.apk` и установите (разрешите установку из неизвестных источников).
-- **Браузер:** включите GitHub Pages (Settings → Pages → Source: GitHub Actions), игра будет по адресу `https://makar200410.github.io/Zombi_craft/`.
-- **Локально:** `npm install && npm run dev`.
+- **Браузер:** включите GitHub Pages (Settings → Pages → Source: GitHub Actions), сайт игры будет по адресу `https://makar200410.github.io/Zombi_craft/`.
+- **Локально:** `npm ci && npm run dev`. Главная страница открывает сайт с правилами сетевой игры и галереей. Кнопка «Играть в браузере» запускает игру на `play.html`.
 
 ## Управление (ПК)
 WASD — ходьба, Пробел — прыжок, Shift — бег, ЛКМ — атака/добыча, ПКМ — поставить блок/использовать, 1–9 и колесо — выбор предмета, V — вид от 1/3 лица, Tab/B — режим командования (стройка, жители, исследования), Q/E — поворот камеры в режиме командования.

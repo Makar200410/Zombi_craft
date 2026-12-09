@@ -22,7 +22,7 @@ function createWindow() {
     webPreferences: { contextIsolation: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.cjs') },
   });
   Menu.setApplicationMenu(null);
-  win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  win.loadFile(path.join(__dirname, '..', 'dist', 'play.html'));
   // F11 fullscreen, F12 devtools
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown') return;
