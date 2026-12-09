@@ -79,6 +79,10 @@ jobs:
           tag_name: apk-latest
           name: Zombi Craft — последняя сборка APK
           body: |
+            Ищем игроков для первой совместной осады. Соберитесь вдвоём в одной сети Wi-Fi: один укрепляет деревню, другой ведёт нежить. После партии расскажите, в какой момент исход осады решился.
+
+            [Как сыграть вдвоём и оставить отзыв](https://makar200410.github.io/Zombi_craft/?utm_source=github_android&utm_medium=release&utm_campaign=first_playtest#coop)
+
             Автоматическая сборка APK для Android из ветки ${{ github.ref_name }} (коммит ${{ github.sha }}).
             Скачайте ZombiCraft.apk на телефон и установите (разрешите установку из неизвестных источников).
           prerelease: true
