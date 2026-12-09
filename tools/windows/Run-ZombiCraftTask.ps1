@@ -20,6 +20,9 @@ function Write-Status([string]$message) {
 }
 
 function Invoke-Checked([string]$file, [string[]]$arguments) {
+    # Windows PowerShell represents redirected native stderr as an ErrorRecord.
+    # Git prints progress there on success; the exit code determines failure.
+    $ErrorActionPreference = 'Continue'
     & $file @arguments
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $([IO.Path]::GetFileName($file))" }
 }
@@ -82,8 +85,11 @@ try {
 $comment
 "@
         $report = Join-Path $run 'result.md'
+        $ErrorActionPreference = 'Continue'
         $prompt | & $settings.Codex -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -a never exec --sandbox workspace-write --output-last-message $report -
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $report)) {
+        $codexExit = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ($codexExit -ne 0 -or -not (Test-Path -LiteralPath $report)) {
             throw "Codex did not complete; feedback remains queued. Work folder: $run"
         }
         if ((Get-Item -LiteralPath $report).Length -eq 0) { throw "Codex returned an empty report: $run" }
