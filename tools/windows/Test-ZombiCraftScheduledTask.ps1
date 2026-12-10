@@ -104,6 +104,10 @@ try {
     if ($LASTEXITCODE) { throw 'Cannot redirect the test clone.' }
     $env:ZC_VALIDATION_SIMULATE_CODEX = '1'
     $env:ZC_VALIDATION_CALLS = Join-Path $fixtureRoot 'calls.txt'
+    $readerReady = Join-Path $fixtureRoot 'reader-ready.txt'
+    $readerFinished = Join-Path $fixtureRoot 'reader-finished.txt'
+    $env:ZC_VALIDATION_READER_READY = $readerReady
+    $env:ZC_VALIDATION_READER_FINISHED = $readerFinished
     @'
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -119,13 +123,44 @@ if (quota) {
   console.log(JSON.stringify({type:'turn.failed',error:{message:"You've hit your usage limit."}}));
   process.exit(1);
 }
-fs.appendFileSync('src/game.js', 'step ' + n + '\n');
-fs.writeFileSync(args[reportArg + 1], 'Game improvement ' + n + '\nVERIFIED');
+async function verifyLiveReader() {
+  console.log(JSON.stringify({type:'live_reader_started'}));
+  await waitForReader(process.env.ZC_VALIDATION_READER_READY);
+  console.log(JSON.stringify({type:'live_reader_followup'}));
+  await waitForReader(process.env.ZC_VALIDATION_READER_FINISHED);
+}
+
+async function waitForReader(path) {
+  for (let attempt = 0; attempt < 300 && !fs.existsSync(path); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  if (!fs.existsSync(path)) throw new Error('Timed out waiting for the log reader');
+}
+
+async function run() {
+  if (n === 0) await verifyLiveReader();
+  fs.appendFileSync('src/game.js', 'step ' + n + '\n');
+  fs.writeFileSync(args[reportArg + 1], 'Game improvement ' + n + '\nVERIFIED');
+}
+run().catch(error => { console.error(error); process.exitCode = 1; });
 '@ | Set-Content -Encoding Ascii -LiteralPath (Join-Path $fixtureRoot 'simulate-codex.cjs')
 
+    $reader = Start-Job -ArgumentList $installDir, $readerReady, $readerFinished -ScriptBlock {
+        param($root, $ready, $finished)
+        $log = $null
+        while (-not $log) {
+            $log = Get-ChildItem (Join-Path $root 'runs') -Filter codex.jsonl -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $log) { Start-Sleep -Milliseconds 200 }
+        }
+        Get-Content -LiteralPath $log.FullName -Encoding UTF8 -Wait -ErrorAction Stop | ForEach-Object {
+            if ($_ -match 'live_reader_started') { Set-Content -LiteralPath $ready -Value seen }
+            if ($_ -match 'live_reader_followup') { Set-Content -LiteralPath $finished -Value seen }
+        }
+    }
     $global:LASTEXITCODE = 0
     $messages = (& $installedRunner *>&1 | Out-String)
     if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'Subscription limit reached at step 3') { throw "Empty cycle failed. $messages" }
+    if (-not (Test-Path $readerFinished)) { throw 'The live reader missed a log event while Codex was still running.' }
     $checkout = Join-Path $installDir 'development\game'
     if ((git -C $checkout rev-list --count HEAD) -ne 3) { throw 'Expected initial commit and two autonomous backlog improvements.' }
     $validationState.Feedback = @([PSCustomObject]@{
@@ -140,6 +175,7 @@ fs.writeFileSync(args[reportArg + 1], 'Game improvement ' + n + '\nVERIFIED');
     if (((Get-Content $env:ZC_VALIDATION_CALLS) -join ',') -ne 'backlog,backlog,limit,feedback,limit') { throw 'Unexpected sequence of Codex calls.' }
     Write-Output 'Windows scheduler registered twice. Verified repeated no-feedback development, rated development, persistent local commits and stopping at a simulated subscription limit.'
 } finally {
+    if ($reader) { Remove-Job -Job $reader -Force }
     Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue |
         Unregister-ScheduledTask -Confirm:$false -ErrorAction Continue
 }
