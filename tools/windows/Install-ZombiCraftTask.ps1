@@ -71,25 +71,30 @@ if ($loginExit -ne 0 -or $loginStatus -notmatch '(?i)logged in using ChatGPT\b')
     throw "Требуется вход через подписку ChatGPT. Выполните в PowerShell & '$($codex.Replace("'", "''"))' login и выберите вход через ChatGPT. Затем снова запустите установщик."
 }
 
-$source = Join-Path $PSScriptRoot 'Run-ZombiCraftTask.ps1'
-if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-    throw 'Поместите Run-ZombiCraftTask.ps1 рядом с установщиком и повторите запуск.'
+$name = 'ZombiCraft-Feedback-Codex'
+$current = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+if ($current -and $current.State -eq 'Running') {
+    throw 'Задача сейчас выполняется. После завершения снова запустите Install.cmd.'
 }
+
 $workDir = Join-Path $env:LOCALAPPDATA 'ZombiCraft-Codex'
 [void][IO.Directory]::CreateDirectory($workDir)
-$runner = Join-Path $workDir 'Run-ZombiCraftTask.ps1'
-if ([IO.Path]::GetFullPath($source) -ne [IO.Path]::GetFullPath($runner)) {
-    Copy-Item -LiteralPath $source -Destination $runner -Force
+foreach ($file in @('Run-ZombiCraftTask.ps1', 'Start-ZombiCraftTask.ps1')) {
+    $source = Join-Path $PSScriptRoot $file
+    $destination = Join-Path $workDir $file
+    if ([IO.Path]::GetFullPath($source) -ne [IO.Path]::GetFullPath($destination)) {
+        Copy-Item -LiteralPath $source -Destination $destination -Force
+    }
 }
 $settingsFile = Join-Path $workDir 'settings.json'
 $paths = [ordered]@{ Codex = $codex; Git = $git; Node = $node; Npm = $npm }
 $paths | ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8
 
-$name = 'ZombiCraft-Feedback-Codex'
+$launcher = Join-Path $workDir 'Start-ZombiCraftTask.ps1'
 $start = (Get-Date).AddHours(5)
 $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $action = New-ScheduledTaskAction -Execute $powerShell -WorkingDirectory $workDir -Argument (
-    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $runner
+    '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f $launcher
 )
 $trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-TimeSpan -Hours 5)
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
