@@ -139,8 +139,6 @@ try {
             $step++
             $folder = Join-Path $session ('step-{0:D3}' -f $step)
             $null = New-Item -ItemType Directory -Path $folder
-            $report = Join-Path $folder 'result.md'
-            $log = Join-Path $folder 'codex.jsonl'
             $topic = 'Очередь отзывов пуста. Выбери конкретное улучшение по реализации игры и ROADMAP.md.'
             $label = 'game backlog'
             $item = $null
@@ -155,27 +153,48 @@ try {
 Прочитай git status и последние локальные коммиты. Продолжи незавершённое с предыдущего запуска, если оно есть. За этот шаг реализуй и проверь одно конкретное изменение в коде игры или сайта. Приоритеты: первая партия вдвоём, союз или соперничество, конкуренция за ресурсы, развитие деревни. Для привлечения первых игроков устраняй реальные препятствия от страницы игры до первой партии. Перед правкой проверь, что функция ещё нужна. Не ограничивайся планом, отчётом или рекламным текстом.
 Работай в src, index.html, play.html и относящихся к ним игровых тестах. Не меняй зависимости, CI, настройки, историю Git. Не делай коммитов: проверенный результат сохранит задача. Не отправляй сообщений, не публикуй и не покупай ничего. Проверь изменение подходящим тестом, выполни node --test и npm run build. Если проверки прошли, закончи отчёт отдельной строкой VERIFIED. Иначе опиши блокировку и оставь правки доступными для продолжения.
 "@
-            # Keep one writer open with read sharing so Get-Content -Wait can follow it.
-            $writer = $null
-            $stream = [IO.File]::Open($log, 'CreateNew', 'Write', 'ReadWrite')
-            try {
-                $writer = [IO.StreamWriter]::new($stream, $OutputEncoding)
-                $writer.AutoFlush = $true
-                Write-Status "Step $step ($label) running. Events: $log"
-                $ErrorActionPreference = 'Continue'
-                $instruction | & $settings.Codex -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -a never exec --json --sandbox workspace-write --output-last-message $report - 2>&1 |
-                    ForEach-Object { $writer.WriteLine([string]$_) }
-                $code = $LASTEXITCODE
-            } finally {
-                $ErrorActionPreference = 'Stop'
-                if ($writer) { $writer.Dispose() }
-                $stream.Dispose()
+            $delays = @(60, 180)
+            for ($attempt = 1; ; $attempt++) {
+                $attemptFolder = $folder
+                if ($attempt -gt 1) {
+                    $attemptFolder = Join-Path $folder ('attempt-{0:D3}' -f $attempt)
+                    $null = New-Item -ItemType Directory -Path $attemptFolder
+                }
+                $report = Join-Path $attemptFolder 'result.md'
+                $log = Join-Path $attemptFolder 'codex.jsonl'
+                # Keep one writer open with read sharing so Get-Content -Wait can follow it.
+                $writer = $null
+                $stream = [IO.File]::Open($log, 'CreateNew', 'Write', 'ReadWrite')
+                try {
+                    $writer = [IO.StreamWriter]::new($stream, $OutputEncoding)
+                    $writer.AutoFlush = $true
+                    Write-Status "Step $step ($label) running. Events: $log"
+                    $ErrorActionPreference = 'Continue'
+                    $instruction | & $settings.Codex -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -a never exec --json --sandbox workspace-write --output-last-message $report - 2>&1 |
+                        ForEach-Object { $writer.WriteLine([string]$_) }
+                    $code = $LASTEXITCODE
+                } finally {
+                    $ErrorActionPreference = 'Stop'
+                    if ($writer) { $writer.Dispose() }
+                    $stream.Dispose()
+                }
+                $errors = @(Get-Content -LiteralPath $log -Encoding UTF8 -Tail 30 | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
+                $quotaReached = ($errors -join ' ') -match '(?i)usage.limit|quota.exceeded|usage_not_included|out of credits'
+                $failed = $code -ne 0 -or ($errors -match '"turn.failed"')
+                $lastError = $errors | Select-Object -Last 1
+                $routingFailed = $failed -and $lastError -match 'workspace routing discovery failed'
+                if ($quotaReached -or -not $routingFailed) { break }
+                if ($attempt -gt $delays.Count -or [datetime]::UtcNow.AddSeconds($delays[$attempt - 1]) -ge $deadline) {
+                    throw "Codex workspace routing discovery failed at step $step after $attempt attempt(s). Changes retained. $log"
+                }
+                $delay = $delays[$attempt - 1]
+                Write-Status "Codex workspace routing discovery failed at step $step (attempt $attempt). Retrying in $delay seconds. $log"
+                Start-Sleep -Seconds $delay
             }
-            $errors = @(Get-Content -LiteralPath $log -Encoding UTF8 -Tail 30 | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
             $paths = @('src', 'index.html', 'play.html', 'test', 'tests') | Where-Object {
                 (Test-Path -LiteralPath $_) -or (Invoke-Checked $settings.Git @('ls-files', '--', $_))
             }
-            if (($errors -join ' ') -match '(?i)usage.limit|quota.exceeded|usage_not_included|out of credits') {
+            if ($quotaReached) {
                 try {
                     $snapshot = Save-QuotaCheckpoint $folder @($paths)
                 } catch {
@@ -185,7 +204,7 @@ try {
                 Write-Status "Subscription limit reached at step $step. Changes retained. $snapshot Next scheduled run will retry."
                 exit 0
             }
-            if ($code -ne 0 -or ($errors -match '"turn.failed"')) {
+            if ($failed) {
                 throw "Codex exit $code at step $step. Changes retained. $log"
             }
             if (-not (Test-Path $report) -or (Get-Content -Raw $report).TrimEnd() -notmatch '(?m)^VERIFIED$') {
