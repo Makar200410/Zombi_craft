@@ -29,7 +29,7 @@ def summarize(issues, repository):
         return ('## Первые игроки\n\nОткрытых отзывов с оценкой пока нет.\n\n'
                 f"Заявка в каталог [{submission['number']}]({submission['html_url']}) {state}. "
                 f"Комментариев: {submission['comments']}. Последнее изменение: {submission['updated_at']}.\n"
-                "Задание для Windows при пустой очереди: подготовить материал для набора первых игроков.\n")
+                "Обновлённое задание Windows продолжает доработку игры из списка задач. Ход работы виден в Status.cmd на компьютере владельца.\n")
     counts = Counter(value for value, _ in ratings)
     lines = ['## Отзывы игроков', '',
              f'Открытых отзывов с оценкой: {len(ratings)}.',
