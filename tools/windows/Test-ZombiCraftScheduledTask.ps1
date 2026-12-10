@@ -4,6 +4,8 @@ $installer = Join-Path $PSScriptRoot 'Install-ZombiCraftTask.ps1'
 $runner = Join-Path $PSScriptRoot 'Run-ZombiCraftTask.ps1'
 $installDir = Join-Path $env:LOCALAPPDATA 'ZombiCraft-Codex'
 $installedRunner = Join-Path $installDir 'Run-ZombiCraftTask.ps1'
+$launcher = Join-Path $installDir 'Start-ZombiCraftTask.ps1'
+$status = Join-Path $PSScriptRoot 'Show-ZombiCraftStatus.ps1'
 $fixtureRoot = Join-Path $env:RUNNER_TEMP ('zc-feedback-check-' + [Guid]::NewGuid())
 if (-not $env:GITHUB_ACTIONS -or $env:RUNNER_OS -ne 'Windows') {
     throw 'This smoke test must run on a disposable Windows GitHub Actions runner.'
@@ -12,7 +14,7 @@ if ((Test-Path -LiteralPath $installDir) -or (Get-ScheduledTask -TaskName $taskN
     throw 'Refusing to overwrite an existing installation or scheduled task.'
 }
 
-foreach ($file in @($installer, $runner)) {
+foreach ($file in @($installer, $runner, (Join-Path $PSScriptRoot 'Start-ZombiCraftTask.ps1'), $status)) {
     $parseErrors = $null
     $tokens = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tokens, [ref]$parseErrors)
@@ -59,8 +61,8 @@ function Assert-Task {
     $duration = $triggers[0].SelectSingleNode('t:Repetition/t:Duration', $ns)
     if ($duration) { throw 'A fixed repetition duration would stop future five-hour checks.' }
     $actions = @($task.Actions)
-    if ($actions.Count -ne 1 -or $actions[0].Arguments -notlike "*$installedRunner*" -or $actions[0].WorkingDirectory -ne $installDir) {
-        throw 'Expected exactly one action invoking the installed runner.'
+    if ($actions.Count -ne 1 -or $actions[0].Arguments -notlike "*$launcher*" -or $actions[0].Arguments -notmatch '-WindowStyle Hidden' -or $actions[0].WorkingDirectory -ne $installDir) {
+        throw 'Expected one hidden action invoking the installed launcher.'
     }
     if (-not (Test-Path -LiteralPath $installedRunner -PathType Leaf)) { throw 'Runner was not installed.' }
     if (-not (Test-Path -LiteralPath (Join-Path $installDir 'settings.json') -PathType Leaf)) { throw 'Settings were not installed.' }
@@ -71,6 +73,31 @@ try {
     Assert-Task
     & $installer -CodexPath $codex
     Assert-Task
+
+    # Run the installed scheduler action with a deterministic child script.
+    try {
+        @'
+Write-Output 'Scheduled child probe ran'
+exit 17
+'@ | Set-Content -LiteralPath $installedRunner -Encoding Ascii
+        $actionLog = Join-Path $installDir 'scheduler-last.log'
+        Start-ScheduledTask -TaskName $taskName
+        $deadline = (Get-Date).AddSeconds(35)
+        do {
+            Start-Sleep -Milliseconds 500
+            $actionOutput = Get-Content -LiteralPath $actionLog -Raw -Encoding Unicode -ErrorAction SilentlyContinue
+            $result = (Get-ScheduledTaskInfo -TaskName $taskName).LastTaskResult
+        } until (($actionOutput -match 'action finished \(exit 17\)' -and $result -eq 17) -or (Get-Date) -ge $deadline)
+        if ($actionOutput -notmatch 'Scheduled child probe ran' -or $result -ne 17) {
+            throw "Task Scheduler launch failed. Exit code: $result. Output: $actionOutput"
+        }
+        $statusOutput = (& $status | Out-String)
+        if ($statusOutput -notmatch 'Scheduled child probe ran') {
+            throw 'Status output did not display the last scheduler action.'
+        }
+    } finally {
+        Copy-Item -LiteralPath $runner -Destination $installedRunner -Force
+    }
 
     $validationState = @{ IssueRequests = 0; Feedback = @() }
     function Invoke-RestMethod {
