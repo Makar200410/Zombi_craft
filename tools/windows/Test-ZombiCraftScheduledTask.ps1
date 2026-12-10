@@ -82,14 +82,6 @@ try {
         return $validationState.Feedback
     }
 
-    $global:LASTEXITCODE = 0
-    $messages = (& $installedRunner *>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0) { throw "Empty feedback check failed with status $LASTEXITCODE. $messages" }
-    if ($validationState.IssueRequests -ne 1) { throw "Expected a single issue request, got $($validationState.IssueRequests)." }
-    if ($messages -notmatch 'No new rated feedback') { throw "Empty cycle was not confirmed. $messages" }
-    if (Test-Path -LiteralPath $env:ZC_VALIDATION_UNEXPECTED_CODEX) {
-        throw 'An empty cycle unexpectedly invoked Codex.'
-    }
     # Run the normal rated path with local inputs. Git receives the production URL
     # but clones from this disposable repository. Its lock file has no dependencies.
     $source = Join-Path $fixtureRoot 'origin'
@@ -115,12 +107,16 @@ const fs = require('node:fs');
 const args = process.argv.slice(2);
 const reportArg = args.indexOf('--output-last-message');
 const prompt = fs.readFileSync(0, 'utf8');
-if (!args.includes('exec') || !args.includes('workspace-write') || reportArg < 0 ||
-    !args.includes('-') || !prompt.includes('WINDOWS_SMOKE_FIXTURE')) process.exit(96);
-fs.writeFileSync(args[reportArg + 1], 'Smoke test fixture report.');
-fs.appendFileSync(process.env.ZC_VALIDATION_CALLS, 'exec\n');
+const promo = args.includes('read-only') && prompt.includes('utm_campaign=first_playtest');
+const feedback = args.includes('workspace-write') && prompt.includes('WINDOWS_SMOKE_FIXTURE');
+if (!args.includes('exec') || reportArg < 0 || !args.includes('-') || (!promo && !feedback)) process.exit(96);
+fs.writeFileSync(args[reportArg + 1], promo ? 'Playtest invitation fixture.' : 'Smoke test fixture report.');
+fs.appendFileSync(process.env.ZC_VALIDATION_CALLS, (promo ? 'promotion' : 'feedback') + '\n');
 '@ | Set-Content -Encoding Ascii -LiteralPath (Join-Path $fixtureRoot 'simulate-codex.cjs')
 
+    $global:LASTEXITCODE = 0
+    $messages = (& $installedRunner *>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'Promotion ready') { throw "Empty cycle failed. $messages" }
     $validationState.Feedback = @([PSCustomObject]@{
         number = 73
         updated_at = '2026-01-02T12:00:00Z'
@@ -137,9 +133,11 @@ fs.appendFileSync(process.env.ZC_VALIDATION_CALLS, 'exec\n');
         throw 'The rated cycle did not retain the expected review report.'
     }
     $messages = (& $installedRunner *>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'No new rated feedback') { throw 'Deduplication failed.' }
-    if (@(Get-Content -LiteralPath $env:ZC_VALIDATION_CALLS).Count -ne 1 -or $validationState.IssueRequests -ne 3) {
-        throw 'Expected one simulated model invocation for three feedback checks.'
+    if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'Promotion ready') { throw 'Deduplication failed.' }
+    $promotionFiles = @(Get-ChildItem (Join-Path $installDir 'promotion') -Filter 'playtest-*.md')
+    if ($promotionFiles.Count -ne 2) { throw 'Expected two published local promotion reports.' }
+    if (((Get-Content -LiteralPath $env:ZC_VALIDATION_CALLS) -join ',') -ne 'promotion,feedback,promotion' -or $validationState.IssueRequests -ne 3) {
+        throw 'Expected promotion, feedback and promotion calls in sequence.'
     }
     Write-Output 'Parsed both scripts. Registered the real task twice with one indefinite five-hour trigger. Empty, rated, and repeated feedback checks passed using an isolated Git fixture and simulated model output.'
 } finally {
