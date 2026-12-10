@@ -27,10 +27,13 @@ export function joinEndpoint(address) {
   try {
     const url = new URL(explicitScheme ? value : 'ws://' + value);
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) ||
-        !url.hostname || url.username || url.password || !['', '/'].includes(url.pathname) ||
+        !url.hostname || url.username || url.password || !['/', '/play.html', '/index.html'].includes(url.pathname) ||
         url.search || url.hash) throw new Error();
     const secure = url.protocol === 'https:' || url.protocol === 'wss:';
-    const host = url.port || explicitScheme ? url.host : url.hostname + ':' + LAN_PORT;
+    // URL strips an explicit default port such as :80. Keep the selected endpoint.
+    const authority = value.split('/')[0];
+    const useDefaultLanPort = !explicitScheme && !/:\d+$/.test(authority);
+    const host = useDefaultLanPort ? url.hostname + ':' + LAN_PORT : url.host;
     return { host, url: (secure ? 'wss://' : 'ws://') + host + '/zc?role=client' };
   } catch {
     throw new Error('Введите IP или адрес хоста, например 192.168.1.5:27015');

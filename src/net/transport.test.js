@@ -14,3 +14,13 @@ test('LAN addresses accept a bare IP, an explicit port and shared URLs', () => {
   assert.throws(() => joinEndpoint('http://user:password@host'), /Введите IP/);
   assert.throws(() => joinEndpoint(''), /Введите адрес/);
 });
+
+test('a guest can paste a game page shared by the LAN host', () => {
+  for (const page of ['play.html', 'index.html']) {
+    assert.equal(joinEndpoint('http://192.168.1.5:27015/' + page).url,
+      'ws://192.168.1.5:27015/zc?role=client');
+  }
+  assert.equal(joinEndpoint('192.168.1.5:80').url, 'ws://192.168.1.5/zc?role=client');
+  assert.equal(joinEndpoint('[fd00::1]:80').url, 'ws://[fd00::1]/zc?role=client');
+  assert.throws(() => joinEndpoint('http://192.168.1.5/unrelated'), /Введите IP/);
+});
