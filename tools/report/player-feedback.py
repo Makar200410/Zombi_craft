@@ -24,7 +24,12 @@ def summarize(issues, repository):
         if value is not None:
             ratings.append((value, issue['number']))
     if not ratings:
-        return '## Отзывы игроков\n\nОткрытых отзывов с оценкой пока нет. Изменений по отзывам в этом цикле нет.\n'
+        submission = json.loads(github('repos/lappemic/awesome-ai-built-games/issues/234'))
+        state = {'open': 'открыта', 'closed': 'закрыта'}[submission['state']]
+        return ('## Первые игроки\n\nОткрытых отзывов с оценкой пока нет.\n\n'
+                f"Заявка в каталог [{submission['number']}]({submission['html_url']}) {state}. "
+                f"Комментариев: {submission['comments']}. Последнее изменение: {submission['updated_at']}.\n"
+                "Задание для Windows при пустой очереди: подготовить материал для набора первых игроков.\n")
     counts = Counter(value for value, _ in ratings)
     lines = ['## Отзывы игроков', '',
              f'Открытых отзывов с оценкой: {len(ratings)}.',
