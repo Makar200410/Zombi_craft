@@ -1,0 +1,33 @@
+name: Validate Windows feedback task
+
+on:
+  push:
+    branches: ['validation/windows-task-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-scheduler:
+    if: startsWith(github.ref, 'refs/heads/validation/windows-task-')
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify registration, feedback processing, and deduplication
+        shell: powershell
+        run: |
+          try {
+            .\tools\windows\Test-ZombiCraftScheduledTask.ps1
+            if ($LASTEXITCODE -ne 0) { throw "Child runner returned $LASTEXITCODE" }
+          } catch {
+            $detail = ($_.Exception.Message + ' ' + $_.ScriptStackTrace) -replace '[\r\n]+',' '
+            Write-Host "::error title=Windows validation::$detail"
+            throw
+          }
