@@ -242,6 +242,7 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
         @(Get-ChildItem -Path (Join-Path $installDir 'runs') -Filter codex.jsonl -Recurse -File).Count -ne 9) {
         throw 'Retries must retain separate logs with no extra checkpoint entries.'
     }
+    $global:LASTEXITCODE = 0
     Write-Output 'Windows scheduler registered twice. Verified repeated no-feedback development, rated development, persistent local commits and stopping at a simulated subscription limit.'
 } finally {
     if ($reader) { Remove-Job -Job $reader -Force }
