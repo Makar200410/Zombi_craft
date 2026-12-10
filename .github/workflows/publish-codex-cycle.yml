@@ -1,31 +1,64 @@
 name: Publish checked Codex cycle
 
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
-    branches: [claude/sandbox-rts-magic-zombies-kki7it]
+  schedule:
+    - cron: '8,23,38,53 * * * *'
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: codex-publication-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: codex-publication
+  cancel-in-progress: false
+
+env:
+  BASE_REF: claude/sandbox-rts-magic-zombies-kki7it
 
 jobs:
+  discover:
+    if: github.ref == 'refs/heads/claude/sandbox-rts-magic-zombies-kki7it'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      base: ${{ steps.pr.outputs.base }}
+      head: ${{ steps.pr.outputs.head }}
+    steps:
+      - name: Find a ready candidate from the same repository
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base="$BASE_REF" -f sort=created -f direction=asc -F per_page=100 |
+            jq -cs --arg repo "$GITHUB_REPOSITORY" '
+              add | first(.[] | select(
+                .draft == false and .head.repo.full_name == $repo and
+                (.head.ref | startswith("codex/autopublish/")))) // empty')
+          if [[ -z "$pr" ]]; then
+            echo 'No ready Codex pull request.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          base=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BASE_REF" --jq '.object.sha')
+          jq -r --arg base "$base" '
+            "number=\(.number)", "base=\($base)", "head=\(.head.sha)"
+          ' <<< "$pr" >> "$GITHUB_OUTPUT"
+
   validate:
-    if: >-
-      ${{ !github.event.pull_request.draft &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          startsWith(github.event.pull_request.head.ref, 'codex/autopublish/') }}
+    needs: discover
+    if: needs.discover.outputs.head != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
     env:
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ needs.discover.outputs.number }}
+      BASE_SHA: ${{ needs.discover.outputs.base }}
+      HEAD_SHA: ${{ needs.discover.outputs.head }}
     steps:
       - name: Check the scope and ancestry of the proposed commit
         env:
@@ -53,7 +86,7 @@ jobs:
       - run: npm run build
 
   publish:
-    needs: validate
+    needs: [discover, validate]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -62,10 +95,9 @@ jobs:
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      BASE_REF: ${{ github.event.pull_request.base.ref }}
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ needs.discover.outputs.number }}
+      BASE_SHA: ${{ needs.discover.outputs.base }}
+      HEAD_SHA: ${{ needs.discover.outputs.head }}
     steps:
       # The validation runner executes candidate tests with read-only permissions.
       # This runner only uses the GitHub API and never checks out candidate files.
