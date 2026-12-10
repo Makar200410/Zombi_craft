@@ -147,6 +147,10 @@ const n = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split(/\n
 const quota = n === 2 || n === 4;
 fs.appendFileSync(calls, (quota ? 'limit' : feedback ? 'feedback' : 'backlog') + '\n');
 if (quota) {
+  if (n === 2) {
+    fs.appendFileSync('src/game.js', 'unfinished change\n');
+    fs.writeFileSync('src/new-test.js', 'pending local file\n');
+  }
   console.log(JSON.stringify({type:'turn.failed',error:{message:"You've hit your usage limit."}}));
   process.exit(1);
 }
@@ -166,6 +170,7 @@ async function waitForReader(path) {
 
 async function run() {
   if (n === 0) await verifyLiveReader();
+  if (n === 3 && !fs.existsSync('src/new-test.js')) throw new Error('Pending work was lost');
   fs.appendFileSync('src/game.js', 'step ' + n + '\n');
   fs.writeFileSync(args[reportArg + 1], 'Game improvement ' + n + '\nVERIFIED');
 }
@@ -190,6 +195,17 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
     if (-not (Test-Path $readerFinished)) { throw 'The live reader missed a log event while Codex was still running.' }
     $checkout = Join-Path $installDir 'development\game'
     if ((git -C $checkout rev-list --count HEAD) -ne 3) { throw 'Expected initial commit and two autonomous backlog improvements.' }
+    $journal = Join-Path $installDir 'checkpoints.log'
+    $entries = @(Get-Content -LiteralPath $journal -Encoding UTF8)
+    if ($entries.Count -ne 3 -or $entries[0] -notmatch 'COMMIT \| VERIFIED' -or
+        $entries[1] -notmatch 'COMMIT \| VERIFIED' -or $entries[2] -notmatch 'QUOTA \| UNVERIFIED') {
+        throw "Expected two verified saves followed by a quota snapshot. $entries"
+    }
+    $patch = ($entries[2] -split ' \| ')[-1]
+    git -C $checkout apply --reverse --check $patch
+    if ($LASTEXITCODE -ne 0) { throw 'The quota patch must match both existing and new pending files.' }
+    git -C $checkout diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) { throw 'The quota snapshot changed the real Git index.' }
     $validationState.Feedback = @([PSCustomObject]@{
         number = 73
         updated_at = '2026-01-02T12:00:00Z'
@@ -200,6 +216,11 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
     $markers = @(Get-ChildItem (Join-Path $installDir 'processed') -Filter 'issue-73-*.txt')
     if ($markers.Count -ne 1 -or (git -C $checkout rev-list --count HEAD) -ne 4) { throw 'Expected retained work plus one new rated fix.' }
     if (((Get-Content $env:ZC_VALIDATION_CALLS) -join ',') -ne 'backlog,backlog,limit,feedback,limit') { throw 'Unexpected sequence of Codex calls.' }
+    $entries = @(Get-Content -LiteralPath $journal -Encoding UTF8)
+    if ($entries.Count -ne 5 -or $entries[3] -notmatch 'COMMIT \| VERIFIED' -or
+        $entries[4] -notmatch 'QUOTA \| NO PENDING CHANGES') {
+        throw "Expected another verified save followed by a clean quota stop. $entries"
+    }
     Write-Output 'Windows scheduler registered twice. Verified repeated no-feedback development, rated development, persistent local commits and stopping at a simulated subscription limit.'
 } finally {
     if ($reader) { Remove-Job -Job $reader -Force }
