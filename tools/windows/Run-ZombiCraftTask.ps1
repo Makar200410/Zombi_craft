@@ -132,12 +132,12 @@ try {
                     ForEach-Object { Add-Content -LiteralPath $log -Value ([string]$_) -Encoding UTF8 }
                 $code = $LASTEXITCODE
             } finally { $ErrorActionPreference = 'Stop' }
-            if ($code -ne 0) {
-                $errors = @(Get-Content -LiteralPath $log -Tail 30 | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
-                if (($errors -join ' ') -match '(?i)usage.limit|quota.exceeded|usage_not_included|out of credits') {
-                    Write-Status "Subscription limit reached at step $step. Changes retained. Next scheduled run will retry. $log"
-                    exit 0
-                }
+            $errors = @(Get-Content -LiteralPath $log -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
+            if (($errors -join ' ') -match '(?i)usage.limit|quota.exceeded|usage_not_included|out of credits') {
+                Write-Status "Subscription limit reached at step $step. Changes retained. Next scheduled run will retry. $log"
+                exit 0
+            }
+            if ($code -ne 0 -or ($errors -match '"turn.failed"')) {
                 throw "Codex exit $code at step $step. Changes retained. $log"
             }
             if (-not (Test-Path $report) -or (Get-Content -Raw $report).TrimEnd() -notmatch '(?m)^VERIFIED$') {
