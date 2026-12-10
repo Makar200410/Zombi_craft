@@ -27,6 +27,44 @@ function Invoke-Checked([string]$file, [string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $([IO.Path]::GetFileName($file))" }
 }
 
+function Invoke-CodexWork([string]$instruction, [string]$report, [string]$sandbox) {
+    $ErrorActionPreference = 'Continue'
+    $instruction | & $settings.Codex -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -a never exec --skip-git-repo-check --sandbox $sandbox --output-last-message $report -
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -ne 0 -or -not (Test-Path -LiteralPath $report -PathType Leaf)) {
+        throw "Codex did not complete (exit $code): $report"
+    }
+    if ((Get-Item -LiteralPath $report).Length -eq 0) { throw "Empty Codex report: $report" }
+}
+
+function Invoke-Promotion {
+    $folder = Join-Path $root 'promotion'
+    $null = New-Item -ItemType Directory -Force -Path $folder
+    $history = @(Get-ChildItem -LiteralPath $folder -Filter 'playtest-*.md' -File | Sort-Object Name)
+    $briefs = @(
+        'Составь короткое приглашение для двух русскоязычных друзей в одной сети Wi-Fi: один защищает деревню, другой командует нежитью. В конце задай один конкретный вопрос о первой осаде.',
+        'Напиши сценарий короткого игрового ролика: какие три настоящих кадра снять, подпись к каждому, одна ссылка и приглашение повторить увиденное вдвоём.',
+        'Подготовь карточку игры для бесплатного каталога на русском и английском: заголовок, короткое описание и подпись к игровому скриншоту. Не обещай интернет-мультиплеер.',
+        'Подготовь памятку для организатора первого парного теста: как пригласить пару, подключить устройства по Wi-Fi и получить один содержательный отзыв после партии.'
+    )
+    $brief = $briefs[$history.Count % $briefs.Count]
+    $report = Join-Path $folder ('playtest-' + [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss-fffffff') + '.md')
+    $tempReport = $report + '.pending'
+    Write-Status "Preparing first-player promotion: $report"
+    $instruction = @"
+Для бесплатного плейтеста Zombi Craft подготовь один готовый материал. Цель: довести двух реальных игроков до первой совместной партии. Задание: $brief
+Сайт: https://makar200410.github.io/Zombi_craft/ . Приглашение можно снабдить utm_source и utm_campaign=first_playtest. Одиночная игра запускается в браузере; сетевую партию открывают на Windows или Android в одной локальной сети. Можно защищать общую деревню, править соседним поселением или вести нежить. На сайте есть кадры и форма отзыва.
+Посмотри последние два готовых файла playtest-*.md в текущей папке, если они есть. Предложи отличающийся материал. Верни его текст целиком в итоговом ответе и укажи одно измеримое действие для проверки результата. Не отправляй сообщений и заявок, не трать деньги, не выдумывай посетителей или отзывы.
+"@
+    Push-Location -LiteralPath $folder
+    try {
+        Invoke-CodexWork $instruction $tempReport 'read-only'
+        Move-Item -LiteralPath $tempReport -Destination $report
+    } finally { Pop-Location }
+    Write-Status "Promotion ready: $report"
+}
+
 try {
     $page = 1
     $pending = @(
@@ -47,7 +85,6 @@ try {
             $page++
         } while ($rows.Count -eq 100)
     )
-    if ($pending.Count -eq 0) { Write-Status 'No new rated feedback.'; return }
 
     # Require subscription login; do not silently switch to paid API credentials.
     Remove-Item Env:OPENAI_API_KEY, Env:CODEX_API_KEY -ErrorAction SilentlyContinue
@@ -59,6 +96,8 @@ try {
     if ($loginExit -ne 0 -or $login -notmatch 'logged in using ChatGPT\b') {
         throw 'Codex needs ChatGPT login. Run codex login under this Windows account.'
     }
+
+    if ($pending.Count -eq 0) { Invoke-Promotion; return }
 
     $item = $pending | Sort-Object Rating, Number | Select-Object -First 1
     $id = $item.Number
@@ -85,14 +124,8 @@ try {
 $comment
 "@
         $report = Join-Path $run 'result.md'
-        $ErrorActionPreference = 'Continue'
-        $prompt | & $settings.Codex -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -a never exec --sandbox workspace-write --output-last-message $report -
-        $codexExit = $LASTEXITCODE
-        $ErrorActionPreference = 'Stop'
-        if ($codexExit -ne 0 -or -not (Test-Path -LiteralPath $report)) {
-            throw "Codex did not complete; feedback remains queued. Work folder: $run"
-        }
-        if ((Get-Item -LiteralPath $report).Length -eq 0) { throw "Codex returned an empty report: $run" }
+        Invoke-CodexWork $prompt $report 'workspace-write'
+
     } finally { Pop-Location }
 
     Set-Content -LiteralPath $item.Marker -Value $run -Encoding UTF8
