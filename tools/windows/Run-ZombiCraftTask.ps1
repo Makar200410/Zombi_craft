@@ -28,6 +28,36 @@ function Invoke-Checked([string]$file, [string[]]$arguments) {
     if ($LASTEXITCODE -ne 0) { throw "Command failed ($LASTEXITCODE): $([IO.Path]::GetFileName($file))" }
 }
 
+function Write-Checkpoint([string]$message) {
+    $line = '{0:u} {1}' -f [datetime]::UtcNow, $message
+    Add-Content -LiteralPath (Join-Path $root 'checkpoints.log') -Value $line -Encoding UTF8
+}
+
+function Save-QuotaCheckpoint([string]$folder, [string[]]$paths) {
+    $base = Invoke-Checked $settings.Git @('rev-parse', 'HEAD')
+    $patch = Join-Path $folder 'quota-changes.patch'
+    if ($paths) {
+        # Snapshot both tracked and new files without changing the real Git index.
+        $index = Join-Path $folder 'checkpoint.index'
+        $previousIndex = $env:GIT_INDEX_FILE
+        try {
+            $env:GIT_INDEX_FILE = $index
+            Invoke-Checked $settings.Git @('read-tree', $base) | Out-Null
+            Invoke-Checked $settings.Git (@('add', '-A', '--') + $paths) | Out-Null
+            Invoke-Checked $settings.Git @('diff', '--cached', '--binary', '--full-index', "--output=$patch", $base) | Out-Null
+        } finally {
+            [Environment]::SetEnvironmentVariable('GIT_INDEX_FILE', $previousIndex, 'Process')
+            Remove-Item -LiteralPath $index -ErrorAction SilentlyContinue
+        }
+    }
+    if ((Test-Path -LiteralPath $patch) -and (Get-Item -LiteralPath $patch).Length -gt 0) {
+        Write-Checkpoint "QUOTA | UNVERIFIED | base $base | $patch"
+        return "Snapshot: $patch"
+    }
+    Write-Checkpoint "QUOTA | NO PENDING CHANGES | base $base | $folder"
+    return 'No pending changes.'
+}
+
 function Get-PendingFeedback {
     $page = 1
     $pending = @(
@@ -142,8 +172,17 @@ try {
                 $stream.Dispose()
             }
             $errors = @(Get-Content -LiteralPath $log -Encoding UTF8 -Tail 30 | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
+            $paths = @('src', 'index.html', 'play.html', 'test', 'tests') | Where-Object {
+                (Test-Path -LiteralPath $_) -or (Invoke-Checked $settings.Git @('ls-files', '--', $_))
+            }
             if (($errors -join ' ') -match '(?i)usage.limit|quota.exceeded|usage_not_included|out of credits') {
-                Write-Status "Subscription limit reached at step $step. Changes retained. Next scheduled run will retry. $log"
+                try {
+                    $snapshot = Save-QuotaCheckpoint $folder @($paths)
+                } catch {
+                    Write-Checkpoint "QUOTA | SNAPSHOT ERROR | working copy retained | $folder"
+                    $snapshot = "Could not write the snapshot: $($_.Exception.Message)"
+                }
+                Write-Status "Subscription limit reached at step $step. Changes retained. $snapshot Next scheduled run will retry."
                 exit 0
             }
             if ($code -ne 0 -or ($errors -match '"turn.failed"')) {
@@ -153,7 +192,6 @@ try {
                 throw "Step $step could not verify its work. See $folder"
             }
             # Stage only game/site paths; never publish from the unattended worker.
-            $paths = @('src', 'index.html', 'play.html', 'test', 'tests') | Where-Object { Test-Path $_ }
             if ($paths) { Invoke-Checked $settings.Git (@('add', '-A', '--') + @($paths)) }
             & $settings.Git diff --cached --quiet
             $diff = $LASTEXITCODE
@@ -163,6 +201,7 @@ try {
                 $summary = $summary.Substring(0,[Math]::Min(120,$summary.Length))
                 Invoke-Checked $settings.Git @('-c','user.name=Zombi Craft Codex','-c','user.email=codex@localhost','commit','-m',$summary)
                 $revision = Invoke-Checked $settings.Git @('rev-parse','--short','HEAD')
+                Write-Checkpoint "COMMIT | VERIFIED | $revision | $report"
                 Write-Status "Step $step saved in local commit $revision. $report"
                 if ($item) {
                     Set-Content -LiteralPath $item.Marker -Value $folder -Encoding UTF8

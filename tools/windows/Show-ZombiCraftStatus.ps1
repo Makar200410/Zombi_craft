@@ -17,6 +17,11 @@ if ($task.State -eq 'Running') {
 
 Get-Content -LiteralPath (Join-Path $root 'history.log') -Tail 8 -Encoding UTF8 -ErrorAction SilentlyContinue
 Get-Content -LiteralPath (Join-Path $root 'scheduler-last.log') -Tail 6 -Encoding Unicode -ErrorAction SilentlyContinue
+$checkpoints = Join-Path $root 'checkpoints.log'
+if (Test-Path -LiteralPath $checkpoints) {
+    Write-Host 'Последние сохранения'
+    Get-Content -LiteralPath $checkpoints -Tail 8 -Encoding UTF8
+}
 $checkout = Join-Path $root 'development\game'
 if (Test-Path -LiteralPath $checkout) {
     $settings = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $root 'settings.json') | ConvertFrom-Json
