@@ -87,11 +87,6 @@ $paths | ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8
 
 $name = 'ZombiCraft-Feedback-Codex'
 $start = (Get-Date).AddHours(5)
-$existing = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-if ($existing) {
-    $next = (Get-ScheduledTaskInfo -InputObject $existing).NextRunTime
-    if ($next -gt (Get-Date) -and $next -lt $start) { $start = $next }
-}
 $powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $action = New-ScheduledTaskAction -Execute $powerShell -WorkingDirectory $workDir -Argument (
     '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"' -f $runner
@@ -100,8 +95,8 @@ $trigger = New-ScheduledTaskTrigger -Once -At $start -RepetitionInterval (New-Ti
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-ScheduledTaskPrincipal -UserId $identity.User.Value -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
-    -ExecutionTimeLimit (New-TimeSpan -Hours 2) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 298) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
-    -Principal $principal -Description 'Отзывы игроков и материалы для плейтеста Zombi Craft каждые пять часов.' -Force -ErrorAction Stop | Out-Null
+    -Principal $principal -Description 'Автономная доработка Zombi Craft каждые пять часов.' -Force -ErrorAction Stop | Out-Null
 Write-Host ("Задание {0} зарегистрировано. Ближайший запуск {1:g} по местному времени, затем каждые 5 часов." -f $name, $start)
 Write-Host 'Для выполнения задания войдите в Windows под своей учётной записью.'
