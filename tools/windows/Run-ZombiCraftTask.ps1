@@ -125,14 +125,23 @@ try {
 Прочитай git status и последние локальные коммиты. Продолжи незавершённое с предыдущего запуска, если оно есть. За этот шаг реализуй и проверь одно конкретное изменение в коде игры или сайта. Приоритеты: первая партия вдвоём, союз или соперничество, конкуренция за ресурсы, развитие деревни. Для привлечения первых игроков устраняй реальные препятствия от страницы игры до первой партии. Перед правкой проверь, что функция ещё нужна. Не ограничивайся планом, отчётом или рекламным текстом.
 Работай в src, index.html, play.html и относящихся к ним игровых тестах. Не меняй зависимости, CI, настройки, историю Git. Не делай коммитов: проверенный результат сохранит задача. Не отправляй сообщений, не публикуй и не покупай ничего. Проверь изменение подходящим тестом, выполни node --test и npm run build. Если проверки прошли, закончи отчёт отдельной строкой VERIFIED. Иначе опиши блокировку и оставь правки доступными для продолжения.
 "@
-            Write-Status "Step $step ($label) running. Events: $log"
-            $ErrorActionPreference = 'Continue'
+            # Keep one writer open with read sharing so Get-Content -Wait can follow it.
+            $writer = $null
+            $stream = [IO.File]::Open($log, 'CreateNew', 'Write', 'ReadWrite')
             try {
+                $writer = [IO.StreamWriter]::new($stream, $OutputEncoding)
+                $writer.AutoFlush = $true
+                Write-Status "Step $step ($label) running. Events: $log"
+                $ErrorActionPreference = 'Continue'
                 $instruction | & $settings.Codex -c 'model_provider="openai"' -c 'forced_login_method="chatgpt"' -a never exec --json --sandbox workspace-write --output-last-message $report - 2>&1 |
-                    ForEach-Object { Add-Content -LiteralPath $log -Value ([string]$_) -Encoding UTF8 }
+                    ForEach-Object { $writer.WriteLine([string]$_) }
                 $code = $LASTEXITCODE
-            } finally { $ErrorActionPreference = 'Stop' }
-            $errors = @(Get-Content -LiteralPath $log -Tail 30 -ErrorAction SilentlyContinue | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
+            } finally {
+                $ErrorActionPreference = 'Stop'
+                if ($writer) { $writer.Dispose() }
+                $stream.Dispose()
+            }
+            $errors = @(Get-Content -LiteralPath $log -Encoding UTF8 -Tail 30 | Where-Object { $_ -match '"type"\s*:\s*"(error|turn.failed)"' })
             if (($errors -join ' ') -match '(?i)usage.limit|quota.exceeded|usage_not_included|out of credits') {
                 Write-Status "Subscription limit reached at step $step. Changes retained. Next scheduled run will retry. $log"
                 exit 0
