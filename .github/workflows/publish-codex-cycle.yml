@@ -1,0 +1,101 @@
+name: Publish checked Codex cycle
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [claude/sandbox-rts-magic-zombies-kki7it]
+
+permissions: {}
+
+concurrency:
+  group: codex-publication-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    if: >-
+      ${{ !github.event.pull_request.draft &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.event.pull_request.head.ref, 'codex/autopublish/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check the scope and ancestry of the proposed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          count=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq ". | select(.head.sha == \"$HEAD_SHA\") | .changed_files")
+          gh api "repos/$GITHUB_REPOSITORY/compare/$BASE_SHA...$HEAD_SHA" |
+            jq -e --argjson count "$count" '
+              def allowed: test("^(src/|public/|index[.]html$|play[.]html$)");
+              .ahead_by == 1 and .behind_by == 0 and $count > 0 and
+                (.files | length == $count and all(.[];
+                  (.filename | allowed) and ((.previous_filename // .filename) | allowed)))' > /dev/null
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - run: node --test src/*/*.test.js
+      - run: npm run build
+
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # The validation runner executes candidate tests with read-only permissions.
+      # This runner only uses the GitHub API and never checks out candidate files.
+      - name: Fast-forward production to the checked commit
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          jq -e --arg head "$HEAD_SHA" --arg base "$BASE_REF" '
+            .state == "open" and .draft == false and .head.sha == $head and .base.ref == $base
+          ' <<< "$pr" > /dev/null
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BASE_REF" --jq '.object.sha')
+          if [[ "$current" != "$BASE_SHA" && "$current" != "$HEAD_SHA" ]]; then
+            echo "::error::The base branch advanced. Rebase the pull request and run checks again."
+            exit 1
+          fi
+          if [[ "$current" != "$HEAD_SHA" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BASE_REF" \
+              -f sha="$HEAD_SHA" -F force=false --silent
+          fi
+          printf 'Published checked commit %s\n' "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      # A GITHUB_TOKEN ref update does not trigger workflows listening to push.
+      - name: Dispatch Pages, Windows and Android releases
+        run: |
+          failed=0
+          for workflow in deploy.yml windows.yml android.yml; do
+            if gh workflow run "$workflow" --repo "$GITHUB_REPOSITORY" --ref "$BASE_REF"; then
+              echo "- Started $workflow" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Could not start $workflow"
+              failed=1
+            fi
+          done
+          exit "$failed"
