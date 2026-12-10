@@ -144,10 +144,16 @@ const feedback = prompt.includes('WINDOWS_SMOKE_FIXTURE');
 if (!args.includes('workspace-write') || !args.includes('exec') || reportArg < 0 || !args.includes('-')) process.exit(96);
 const calls = process.env.ZC_VALIDATION_CALLS;
 const n = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split(/\n/).length : 0;
-const quota = n === 2 || n === 4;
-fs.appendFileSync(calls, (quota ? 'limit' : feedback ? 'feedback' : 'backlog') + '\n');
+const quota = n === 3 || n === 5;
+const routing = n === 1 || n >= 6;
+fs.appendFileSync(calls, (quota ? 'limit' : routing ? 'routing' : feedback ? 'feedback' : 'backlog') + '\n');
+if (routing) {
+  console.log(JSON.stringify({type:'error',message:'Reconnecting... 5/5 (workspace routing discovery failed)'}));
+  console.log(JSON.stringify({type:'turn.failed',error:{message:'workspace routing discovery failed'}}));
+  process.exit(1);
+}
 if (quota) {
-  if (n === 2) {
+  if (n === 3) {
     fs.appendFileSync('src/game.js', 'unfinished change\n');
     fs.writeFileSync('src/new-test.js', 'pending local file\n');
   }
@@ -170,7 +176,7 @@ async function waitForReader(path) {
 
 async function run() {
   if (n === 0) await verifyLiveReader();
-  if (n === 3 && !fs.existsSync('src/new-test.js')) throw new Error('Pending work was lost');
+  if (n === 4 && !fs.existsSync('src/new-test.js')) throw new Error('Pending work was lost');
   fs.appendFileSync('src/game.js', 'step ' + n + '\n');
   fs.writeFileSync(args[reportArg + 1], 'Game improvement ' + n + '\nVERIFIED');
 }
@@ -189,9 +195,13 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
             if ($_ -match 'live_reader_followup') { Set-Content -LiteralPath $finished -Value seen }
         }
     }
+    $retryDelays = [System.Collections.Generic.List[int]]::new()
+    function Start-Sleep([int]$Seconds) {
+        $retryDelays.Add($Seconds)
+    }
     $global:LASTEXITCODE = 0
     $messages = (& $installedRunner *>&1 | Out-String)
-    if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'Subscription limit reached at step 3') { throw "Empty cycle failed. $messages" }
+    if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'Retrying in 60 seconds' -or $messages -notmatch 'Subscription limit reached at step 3') { throw "Empty cycle failed. $messages" }
     if (-not (Test-Path $readerFinished)) { throw 'The live reader missed a log event while Codex was still running.' }
     $checkout = Join-Path $installDir 'development\game'
     if ((git -C $checkout rev-list --count HEAD) -ne 3) { throw 'Expected initial commit and two autonomous backlog improvements.' }
@@ -215,11 +225,22 @@ run().catch(error => { console.error(error); process.exitCode = 1; });
     if ($LASTEXITCODE -ne 0 -or $messages -notmatch 'feedback #73' -or $messages -notmatch 'Subscription limit reached at step 2') { throw "Rated cycle failed. $messages" }
     $markers = @(Get-ChildItem (Join-Path $installDir 'processed') -Filter 'issue-73-*.txt')
     if ($markers.Count -ne 1 -or (git -C $checkout rev-list --count HEAD) -ne 4) { throw 'Expected retained work plus one new rated fix.' }
-    if (((Get-Content $env:ZC_VALIDATION_CALLS) -join ',') -ne 'backlog,backlog,limit,feedback,limit') { throw 'Unexpected sequence of Codex calls.' }
     $entries = @(Get-Content -LiteralPath $journal -Encoding UTF8)
     if ($entries.Count -ne 5 -or $entries[3] -notmatch 'COMMIT \| VERIFIED' -or
         $entries[4] -notmatch 'QUOTA \| NO PENDING CHANGES') {
         throw "Expected another verified save followed by a clean quota stop. $entries"
+    }
+    $messages = (& $installedRunner *>&1 | Out-String)
+    if ($LASTEXITCODE -ne 1 -or $messages -notmatch 'routing discovery failed at step 1 after 3 attempt') {
+        throw "Persistent routing failure did not stop after three attempts. $messages"
+    }
+    if (($retryDelays -join ',') -ne '60,60,180') { throw "Unexpected retry delays. $retryDelays" }
+    if (((Get-Content $env:ZC_VALIDATION_CALLS) -join ',') -ne 'backlog,routing,backlog,limit,feedback,limit,routing,routing,routing') {
+        throw 'Unexpected sequence of Codex calls.'
+    }
+    if (@(Get-Content -LiteralPath $journal -Encoding UTF8).Count -ne 5 -or
+        @(Get-ChildItem -Path (Join-Path $installDir 'runs') -Filter codex.jsonl -Recurse -File).Count -ne 9) {
+        throw 'Retries must retain separate logs with no extra checkpoint entries.'
     }
     Write-Output 'Windows scheduler registered twice. Verified repeated no-feedback development, rated development, persistent local commits and stopping at a simulated subscription limit.'
 } finally {
