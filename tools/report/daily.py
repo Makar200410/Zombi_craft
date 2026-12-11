@@ -1,6 +1,7 @@
 """Daily public-site checks. A release count belongs to one uploaded file."""
 import json
 import os
+import re
 import subprocess
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
@@ -92,7 +93,18 @@ def report():
             lines.append(f'- Метрика за {yesterday} (часовой пояс счётчика): посетителей с согласием {visitors}, визитов {visits}, просмотров {views}.')
             if not visitors:
                 issues.append('Проверить получение тестового события в Метрике и источник переходов последней публикации.')
-        except (HTTPError, URLError, TimeoutError, ValueError, KeyError):
+        except (HTTPError, URLError, TimeoutError, ValueError, KeyError) as error:
+            if isinstance(error, HTTPError):
+                kind = ''
+                try:
+                    body = json.loads(error.read(8192))
+                    kind = body.get('errors', [{}])[0].get('error_type', '')
+                except (ValueError, AttributeError, IndexError, TypeError):
+                    pass
+                label = kind if isinstance(kind, str) and re.fullmatch(r'[a-z_]{1,50}', kind) else 'unavailable'
+                print(f'::notice title=Metrika diagnostic::HTTP {error.code}, error type {label}')
+            else:
+                print(f'::notice title=Metrika diagnostic::{type(error).__name__}')
             problems.append('Метрика')
             lines.append('- Данные о визитах недоступны. Проверьте доступ на чтение к счётчику.')
             issues.append('Восстановить чтение статистики перед оценкой посещаемости.')
@@ -107,6 +119,10 @@ def report():
 if __name__ == '__main__':
     result, problems = report()
     print(result)
+    print('::notice title=Live checks::' + (', '.join(problems) if problems else 'all passed'))
+    for line in result.splitlines():
+        if line.startswith(('- Метрика за ', '- Данные о визитах', '- Данные о посетителях')):
+            print('::notice title=Metrika report::' + line[2:])
     if output := os.getenv('GITHUB_STEP_SUMMARY'):
         with Path(output).open('a') as summary:
             summary.write(result)
