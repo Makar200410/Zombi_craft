@@ -21,6 +21,7 @@ import { AGES } from './ages.js';
 import { mulberry32 } from '../core/rng.js';
 import { RESOURCE_LABELS } from '../core/items.js';
 import { TownLife } from './townLife.js';
+import { allianceComponents } from './clans.js';
 
 const NAMES = ['Ольховка', 'Каменка', 'Сосновка', 'Берёзовый Лог', 'Заречье', 'Волчья Падь', 'Медвежий Угол', 'Красный Бор', 'Ясная Поляна', 'Луговое', 'Овражки', 'Дубравино'];
 export const RIVAL_COLORS = ['#d04040', '#4070d0', '#40b060', '#e0b030', '#9050d0', '#30b0c0', '#e07030', '#8a8a8a'];
@@ -139,6 +140,24 @@ export class Rivals {
     for (const b of v?.buildings || []) if (b.state === 'complete' && TOWERS.has(b.type)) d += 3 + (b.level || 1);
     return d;
   }
+
+  /** Strategic blocs derived from alliances and vassal ownership. Kept derived for old-save compatibility. */
+  clans() {
+    const groups = allianceComponents(this.list.length, this.pacts, this.list.map(r => r.owner));
+    return groups.map(members => {
+      const towns = members.filter(side => side !== 'P').map(i => this.list[i]).filter(Boolean);
+      const player = members.includes('P');
+      const power = (player ? this.playerDefense() : 0) + towns.reduce((sum, r) => sum + this.power(r), 0);
+      const leader = towns.reduce((best, r) => !best || this.power(r) > this.power(best) ? r : best, null);
+      return {
+        members, towns, player, power,
+        name: player ? 'Ваш клан' : towns.length > 1 ? `Союз «${leader?.name || '?'}»` : `«${leader?.name || '?'}»`,
+        color: player ? '#9fe3a0' : leader?.color || '#8a8a8a',
+      };
+    });
+  }
+  clanOf(side) { return this.clans().find(clan => clan.members.includes(side)) || null; }
+  strategicPower(side) { return this.clanOf(side)?.power || 0; }
 
   // ------------------------------------------------------------------ the town plan
   _plan(r) {
@@ -394,7 +413,7 @@ export class Rivals {
       const mayDeclare = this.warCD <= 0;
       // early on (the first three ages) a town that is ahead of the player's village leaves it alone
       const age = g.state.age | 0, bully = age < 3 && r.tier > age + 1;
-      if (mayDeclare && !bully && r.rel === 'peace' && !this.allied(r.i, 'P') && g.state.day >= 3 && Math.random() < r.aggro * 0.25 && this.power(r) > this.playerDefense() * 0.6) {
+      if (mayDeclare && !bully && r.rel === 'peace' && !this.allied(r.i, 'P') && g.state.day >= 3 && Math.random() < r.aggro * 0.25 && this.strategicPower(r.i) > this.strategicPower('P') * 0.6) {
         this.declareWar(r, `«${r.name}» объявляет вам войну! Их отряды придут с ${dirFrom(r.x - g.world.size / 2, r.z - g.world.size / 2)}.`);
         this.warCD = WAR_GAP;
         continue;
@@ -403,7 +422,7 @@ export class Rivals {
       if (mayDeclare) for (const o of this.list) {
         if (o === r || o.owner === r.i || this.atWar(r.i, o.i) || o.owner === 'player' || this.allied(r.i, o.i)) continue;
         if (Math.hypot(o.x - r.x, o.z - r.z) > 900) continue;
-        if (Math.random() < r.aggro * 0.12 && this.power(r) > this.power(o) * 0.8) {
+        if (Math.random() < r.aggro * 0.12 && this.strategicPower(r.i) > this.strategicPower(o.i) * 0.8) {
           this.townWar(r, o, `«${r.name}» пошла войной на «${o.name}»`);
           this.warCD = WAR_GAP;
           break;

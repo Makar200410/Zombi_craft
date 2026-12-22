@@ -87,7 +87,9 @@ export class RivalsPanel {
     const C = this.game.caravans;
     const ms = R.markers().sort((a, b) => a.dist - b.dist);
     const wars = ms.filter(m => m.status === 'war').length, vassals = ms.filter(m => m.status === 'vassal').length;
-    this.sum.textContent = `Ваша оборона: ${Math.round(R.playerDefense())} · войн: ${wars} · вассалов: ${vassals}`;
+    const clans = R.clans().sort((a, b) => b.power - a.power);
+    const ownClan = clans.find(clan => clan.player);
+    this.sum.textContent = `Оборона: ${Math.round(R.playerDefense())} · сила клана: ${Math.round(ownClan?.power || 0)} · войн: ${wars} · вассалов: ${vassals}`;
     // offers from the other players (and towns) to the host
     for (const o of R.offersFor('P')) {
       this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#9fe3a0' },
@@ -97,6 +99,13 @@ export class RivalsPanel {
           h('button.zc-chipbtn.sel.ui-i', { onclick: () => this._dip('answer', null, { id: o.id, yes: 1 }) }, 'Принять'),
           h('button.zc-chipbtn.ui-i', { onclick: () => this._dip('answer', null, { id: o.id, yes: 0 }) }, 'Отказать'))));
     }
+    this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#9fe3a0' },
+      h('div.zc-rv-head', h('b', 'Кланы и баланс сил'), h('span.zc-rv-st', `${clans.length} кланов`)),
+      h('div.zc-rv-line', 'Союзники и вассалы образуют общий стратегический блок. Его суммарная сила сдерживает соседей от нападения.'),
+      ...clans.map(clan => {
+        const members = [clan.player ? 'ваша деревня' : null, ...clan.towns.map(r => `«${r.name}»`)].filter(Boolean).join(', ');
+        return h('div.zc-rv-line', { style: `color:${clan.color}` }, `${clan.name}: сила ${Math.round(clan.power)} · ${members}`);
+      })));
     for (const m of ms) {
       const r = m.r, [st, col] = STATUS[m.status];
       const foes = R.warsOf(r.i).map(i => R.get(i)?.name).filter(Boolean);
