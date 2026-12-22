@@ -30,6 +30,7 @@ import { decodeBlueprint } from '../systems/blueprints.js';
 import { advanceAge } from '../systems/ages.js';
 import { OwnVillage } from './ownVillage.js';
 
+import { browserRelay } from './browserPeer.js';
 import { hostBridge, joinEndpoint, LAN_PORT, openSocket } from './transport.js';
 
 export { LAN_PORT };
@@ -158,7 +159,14 @@ export class Net {
         return { ok: false, reason: 'Не удалось открыть мир: ' + error.message };
       }
     }
-    const ok = await this._connect(`ws://127.0.0.1:${port}/zc?role=host`);
+    // Pages has no relay. Keep the bundled browser LAN server when it serves the game.
+    const lanPage = !bridge?.startLan && location.protocol === 'http:' && location.port === String(LAN_PORT);
+    const direct = !bridge?.startLan && !lanPage;
+    if (direct && !window.RTCPeerConnection) return { ok: false, reason: 'Браузер не поддерживает WebRTC' };
+    if (direct) this.ws = browserRelay();
+    if (lanPage && !['localhost', '127.0.0.1'].includes(location.hostname)) ips.push(location.hostname);
+    const serverHost = lanPage ? location.host : '127.0.0.1:' + port;
+    const ok = direct || await this._connect(`ws://${serverHost}/zc?role=host`);
     if (!ok) {
       this._stopRelay();
       return { ok: false, reason: bridge ? 'Локальный сервер не отвечает' : 'Для открытия мира используйте Android, Windows или запустите node tools/lan-server.cjs на этом компьютере.' };
@@ -510,11 +518,12 @@ export class Net {
   /** Asks the host at addr which towns can be led (before joining). Returns {ok, towns, players} or {ok:false, reason}. */
   async lobby(addr) {
     let endpoint, ws;
-    try { endpoint = joinEndpoint(addr); } catch (error) { return { ok: false, reason: error.message }; }
+    const peer = typeof addr === 'object' && addr?.readyState === 1;
+    try { endpoint = peer ? { host: 'другу' } : joinEndpoint(addr); } catch (error) { return { ok: false, reason: error.message }; }
     const failed = { ok: false, reason: 'Не удалось подключиться к ' + endpoint.host + '. Проверьте адрес и подключение к одной сети Wi-Fi.' };
-    try { ws = openSocket(endpoint.url); } catch { return failed; }
+    try { ws = peer ? addr : openSocket(endpoint.url); } catch { return failed; }
     return new Promise((resolve) => {
-      const done = (result) => { clearTimeout(timer); ws.close(); resolve(result); };
+      const done = (result) => { clearTimeout(timer); if (!peer || !result.ok) ws.close(); resolve(result); };
       const timer = setTimeout(() => done(failed), 8000);
       ws.onopen = () => ws.send(JSON.stringify({ t: 'lobby' }));
       ws.onmessage = (event) => {
@@ -524,16 +533,19 @@ export class Net {
         else if (unavailable[message.t]) done({ ok: false, reason: unavailable[message.t] });
       };
       ws.onerror = ws.onclose = () => done(failed);
+      if (peer) ws.onopen();
     });
   }
 
   async join(addr, name, progress = () => {}, role = 'hero', town = null) {
     const g = this.game;
     let endpoint;
-    try { endpoint = joinEndpoint(addr); } catch (error) { return { ok: false, reason: error.message }; }
+    const peer = typeof addr === 'object' && addr?.readyState === 1;
+    try { endpoint = peer ? { host: 'другу' } : joinEndpoint(addr); } catch (error) { return { ok: false, reason: error.message }; }
     if (this.active) this.stop();
     progress(0.05, 'Подключение к ' + endpoint.host + '…');
-    const ok = await this._connect(endpoint.url);
+    if (peer) this.ws = addr;
+    const ok = peer || await this._connect(endpoint.url);
     if (!ok) return { ok: false, reason: 'Не удалось подключиться к ' + endpoint.host + '. Проверьте адрес и подключение к одной сети Wi-Fi.' };
     const ws = this.ws;
     let disconnected = false;

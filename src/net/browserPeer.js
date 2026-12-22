@@ -1,0 +1,97 @@
+// Manual, non-trickle ICE for two browsers on the same LAN. No media or third-party signalling.
+export function decodeCode(code, type) {
+  const prefix = 'ZC1-' + type + '-';
+  const value = code.replace(/\s/g, '');
+  if (value.startsWith(prefix) && value.length < 65536) {
+    try {
+      const sdp = atob(value.slice(prefix.length));
+      if (sdp.startsWith('v=0') && /\nm=application /.test(sdp) && !/\nm=(audio|video) /.test(sdp))
+        return { type, sdp };
+    } catch { /* invalid base64 */ }
+  }
+  throw new Error('Проверьте код и скопируйте его целиком.');
+}
+
+export function browserPeer() {
+  const pc = new RTCPeerConnection();
+  const channel = pc.createDataChannel('zc', { negotiated: true, id: 0 });
+  let partial = '';
+  const socket = {
+    readyState: 0,
+    close() {
+      if (socket.readyState === 3) return;
+      socket.readyState = 3;
+      pc.close();
+      socket.onclose?.();
+    },
+    send(data) {
+      if (socket.readyState !== 1) return;
+      // Large world saves exceed the negotiated SCTP message size.
+      try {
+        if (channel.bufferedAmount > 16 * 1024 * 1024) return socket.close();
+        for (let i = 0; i < data.length;) {
+          let end = Math.min(i + 12000, data.length);
+          if (end < data.length && /[\uD800-\uDBFF]/.test(data[end - 1])) end--;
+          channel.send((end === data.length ? '.' : '+') + data.slice(i, end));
+          i = end;
+        }
+      } catch { socket.close(); }
+    },
+    async code(offer) {
+      if (offer != null) await pc.setRemoteDescription(decodeCode(offer, 'offer'));
+      await pc.setLocalDescription();
+      if (pc.iceGatheringState !== 'complete') await new Promise(resolve => {
+        const timer = setTimeout(resolve, 5000);
+        pc.onicegatheringstatechange = () => {
+          if (pc.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); }
+        };
+      });
+      const { type, sdp } = pc.localDescription;
+      if (!sdp.includes('a=candidate:')) throw new Error('Нет доступных сетевых адресов. Проверьте Wi-Fi.');
+      return 'ZC1-' + type + '-' + btoa(sdp);
+    },
+    accept: answer => pc.setRemoteDescription(decodeCode(answer, 'answer')),
+  };
+  channel.onmessage = ({ data }) => {
+    if (typeof data !== 'string' || partial.length + data.length > 16 * 1024 * 1024) return socket.close();
+    partial += data.slice(1);
+    if (data[0] === '.') {
+      const message = partial;
+      partial = '';
+      socket.onmessage?.({ data: message });
+    }
+  };
+  channel.onopen = () => { socket.readyState = 1; socket.onopen?.(); };
+  channel.onclose = channel.onerror = socket.close;
+  pc.onconnectionstatechange = () => {
+    if (['failed', 'closed'].includes(pc.connectionState)) socket.close();
+  };
+  return socket;
+}
+
+// Adapt the existing LAN relay envelopes. Only the host assigns the guest ID.
+export function browserRelay() {
+  const relay = {
+    readyState: 1,
+    invite() {
+      if (relay.peer?.readyState === 1) throw new Error('Друг уже подключён.');
+      relay.peer?.close();
+      const peer = relay.peer = browserPeer();
+      peer.onmessage = ({ data }) => relay.onmessage({ data: JSON.stringify({ from: 1, d: data }) });
+      peer.onclose = () => relay.onmessage({ data: JSON.stringify({ sys: 'leave', id: 1 }) });
+      return peer;
+    },
+    send(raw) {
+      const { to, d } = JSON.parse(raw);
+      if (to === '*' || to === 1) relay.peer?.send(d);
+    },
+    close() {
+      relay.readyState = 3;
+      if (relay.peer) {
+        relay.peer.onclose = null;
+        relay.peer.close();
+      }
+    },
+  };
+  return relay;
+}

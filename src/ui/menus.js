@@ -1,3 +1,4 @@
+import { browserInvite } from './browserInvite.js';
 // Full-screen menus: main menu, new game, settings, how-to-play, pause, death, game over, confirm, loading.
 import { h, img, glyph, glyphImg, resourceIcon, itemIcon, clear } from './dom.js';
 import { CREDITS } from '../audio/library.js';
@@ -76,6 +77,8 @@ export class Menus {
     this.page(page);
   }
   page(p) {
+    this.pendingPeer?.close();
+    this.pendingPeer = null;
     const c = this.card; if (!c) return;
     clear(c);
     c.dataset.page = p;
@@ -190,6 +193,8 @@ export class Menus {
     paint();
     const fail = (reason) => { this.showMain('net'); setTimeout(() => { const e2 = this.card?.querySelector('.zc-note.warn'); if (e2) e2.textContent = reason; }, 0); };
     const enter = async (a, n, town = null) => {
+      if (this.pendingPeer && this.pendingPeer !== a) this.pendingPeer.close();
+      this.pendingPeer = null;
       const prog = this.showLoading('Подключение…');
       try {
         const r = await this.game.net.join(a, n, prog, role, town);
@@ -201,11 +206,11 @@ export class Menus {
         fail('Не удалось загрузить мир. Проверьте, что у игроков одна версия игры.');
       }
     };
-    const go = async () => {
+    const go = async (peer) => {
       if (joining) return;
       joining = true;
-      const a = addrIn.value.trim(), n = nameIn.value.trim() || 'Игрок';
-      try { localStorage.setItem('zc_net_addr', a); localStorage.setItem('zc_net_name', n); localStorage.setItem('zc_net_role', role); } catch (e) { /* ignore */ }
+      const a = peer || addrIn.value.trim(), n = nameIn.value.trim() || 'Игрок';
+      try { if (!peer) localStorage.setItem('zc_net_addr', a); localStorage.setItem('zc_net_name', n); localStorage.setItem('zc_net_role', role); } catch (e) { /* ignore */ }
       if (role !== 'rival') { enter(a, n); return; }
       // your own village: ask the host which ones are free, and pick
       err.textContent = 'Спрашиваем хозяина, какие деревни свободны…';
@@ -213,7 +218,7 @@ export class Menus {
       joining = false;
       if (!c.isConnected || c.dataset.page !== 'net') return;
       if (!L.ok) { err.textContent = L.reason; return; }
-      if (!L.towns.length) { err.textContent = 'В мире хозяина нет других деревень (они есть только в больших мирах)'; return; }
+      if (!L.towns.length) { peer?.close(); err.textContent = 'В мире хозяина нет других деревень (они есть только в больших мирах)'; return; }
       clear(c);
       c.append(h('h2.zc-h', 'Выберите деревню'),
         h('p.zc-note', `В игре: хозяин${L.players.length ? ', ' + L.players.join(', ') : ''}. Чем ближе деревня к хозяину, тем раньше вы встретитесь.`),
@@ -222,16 +227,16 @@ export class Menus {
         h('div.zc-row.end', this.btn('Назад', () => this.page('net'), 'ghost')));
     };
     c.append(
-      h('p.zc-note', 'Подключите устройства к одной сети Wi-Fi или точке доступа. Хозяин открывает мир и отправляет друзьям его адрес.'),
-      hostBridge()?.startLan ? this.btn('Открыть свой мир', () => this.page('net-host'), 'big', glyph('flag')) : null,
+      h('p.zc-note', 'Подключите устройства к одной сети Wi-Fi или точке доступа. В браузере обменяйтесь кодами ниже. Для игры через LAN-сервер используйте адрес мира.'),
+      (hostBridge()?.startLan || window.RTCPeerConnection) ? this.btn('Открыть свой мир', () => this.page('net-host'), 'big', glyph('flag')) : null,
       findWorlds ? this.btn('Найти миры по Wi-Fi', scan, '', glyph('flag')) : null,
       discovered,
       h('label.zc-field', h('span.zc-field-lbl', 'Ваше имя'), nameIn),
       h('label.zc-field', h('span.zc-field-lbl', 'Адрес мира'), addrIn),
       h('div.zc-field', h('span.zc-field-lbl', 'За кого играть'), roleRow, roleHint),
       err,
-      h('div.zc-row.end', this.btn('Назад', () => this.page('home'), 'ghost'), this.btn('Подключиться', go, 'primary', glyph('play'))),
-      !hostBridge()?.startLan ? h('p.zc-note', 'Открыть мир для друзей можно в Android- или Windows-версии игры.') : null);
+      h('div.zc-row.end', this.btn('Назад', () => this.page('home'), 'ghost'), this.btn('Подключиться', () => go(), 'primary', glyph('play'))),
+      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go) : null);
     for (const input of [addrIn, nameIn]) input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') { event.preventDefault(); go(); }
     });
@@ -408,13 +413,13 @@ export class Menus {
       const share = hostBridge()?.shareAddress;
       return h('div.zc-net-box',
         h('div', h('b', 'Мир открыт для сети'), ' · гостей: ', h('span', { 'data-net-players': '' }, String(n))),
-        h('div.zc-note', 'Друзья вводят этот адрес в меню «Сетевая игра». Держите игру открытой на устройстве хозяина.'),
+        net.ws?.invite ? null : h('div.zc-note', 'Друзья вводят этот адрес в меню «Сетевая игра». Держите игру открытой на устройстве хозяина.'),
         ...addresses.map(address => h('div.zc-row',
           h('b', address),
           share ? this.btn('Поделиться', async () => {
             try { await share(address); } catch (error) { this.ui.toast(error.message, 'warn'); }
           }, 'ghost small') : null)),
-        !addresses.length ? h('div.zc-note', 'Укажите друзьям IP устройства хозяина и порт 27015.') : null,
+        net.ws?.invite ? browserInvite(this, net.ws) : !addresses.length ? h('div.zc-note', 'Укажите друзьям IP устройства хозяина и порт 27015.') : null,
         !hasAndroidLan() && addresses.length
           ? h('div.zc-note', 'Игра в браузере: ', ...addresses.map(address => h('b', ' http://' + address + ' ')))
           : null,
