@@ -102,6 +102,7 @@ export class RivalsPanel {
     this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#9fe3a0' },
       h('div.zc-rv-head', h('b', 'Кланы и баланс сил'), h('span.zc-rv-st', `${clans.length} кланов`)),
       h('div.zc-rv-line', 'Союзники и вассалы образуют общий стратегический блок. Его суммарная сила сдерживает соседей от нападения.'),
+      h('div.zc-rv-line', 'На рассвете богатейшая деревня ИИ может пополнить казну беднейшей до 100. Она отдаёт до 10% богатства и оставляет себе минимум 100.'),
       ...clans.map(clan => {
         const members = [clan.player ? 'ваша деревня' : null, ...clan.towns.map(r => `«${r.name}»`)].filter(Boolean).join(', ');
         return h('div.zc-rv-line', { style: `color:${clan.color}` }, `${clan.name}: сила ${Math.round(clan.power)} · ${members}`);

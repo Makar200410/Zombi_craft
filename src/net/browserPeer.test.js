@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserPeer, browserRelay, decodeCode } from './browserPeer.js';
+import { browserInvitation, browserInviteLink, browserPeer, browserRelay, decodeCode } from './browserPeer.js';
 
 test('invitation codes are directional and tolerate chat line wrapping', () => {
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -9,6 +9,22 @@ test('invitation codes are directional and tolerate chat line wrapping', () => {
   assert.throws(() => decodeCode(offer, 'answer'));
   assert.throws(() => decodeCode('ZC1-answer-!', 'answer'));
   assert.throws(() => decodeCode(offer.split('\n')[0] + btoa(sdp + 'm=audio 9\r\n'), 'offer'));
+});
+
+test('browser invitation links keep the private offer in the fragment and drop unrelated page state', () => {
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:1 1 UDP 1 192.168.1.4 5000 typ host\r\n';
+  const offer = 'ZC1-offer-' + btoa(sdp);
+  const link = browserInviteLink(offer, 'https://makar200410.github.io/Zombi_craft/play.html?autostart=1#old');
+  assert.equal(link, 'https://makar200410.github.io/Zombi_craft/play.html#join=' + encodeURIComponent(offer));
+  assert.equal(browserInvitation(link), offer);
+});
+
+test('browser invitation links ignore unrelated, malformed and answer fragments', () => {
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+  const answer = 'ZC1-answer-' + btoa(sdp);
+  assert.equal(browserInvitation('https://example.test/play.html#settings'), '');
+  assert.equal(browserInvitation('https://example.test/play.html#join=broken'), '');
+  assert.equal(browserInvitation('https://example.test/play.html#join=' + encodeURIComponent(answer)), '');
 });
 
 test('ordered channels preserve large worlds and relay several browser guests', t => {

@@ -734,7 +734,26 @@ export class Rivals {
       }
     }
   }
+  _clanAid() {
+    for (const clan of this.clans()) {
+      const towns = clan.towns.filter(r => r.commander == null && !r.pvData && Number.isFinite(r.wealth))
+        .sort((a, b) => a.wealth - b.wealth || a.i - b.i);
+      if (towns.length < 2) continue;
+      const poor = towns[0], rich = towns[towns.length - 1];
+      if (poor.wealth >= 100 || this.atWar(rich.i, poor.i)) continue;
+      // One transfer per clan. Keep a reserve and never take more than a tenth.
+      const amount = Math.floor(Math.min(100 - poor.wealth, rich.wealth - 100, rich.wealth / 10));
+      if (amount <= 0) continue;
+      rich.wealth -= amount;
+      poor.wealth += amount;
+      if (clan.player) this.game.bus.emit('toast', {
+        text: `Помощь клана: «${rich.name}» → «${poor.name}», богатство +${amount}`, kind: 'good',
+      });
+    }
+  }
   _tribute() {
+    if (this.game.net?.isClient) return;
+    this._clanAid();
     const st = this.game.state, got = {};
     for (const r of this.list) {
       if (r.owner !== 'player') continue;

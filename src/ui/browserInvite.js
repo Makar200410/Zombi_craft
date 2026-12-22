@@ -1,9 +1,9 @@
 import { h } from './dom.js';
-import { browserPeer } from '../net/browserPeer.js';
+import { browserInviteLink, browserPeer } from '../net/browserPeer.js';
 
-export function browserInvite(menu, relay, join) {
+export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
-  const input = h('textarea.zc-input', { rows: 2, placeholder: host ? 'Ответ друга' : 'Приглашение хозяина' });
+  const input = h('textarea.zc-input', { rows: 2, placeholder: host ? 'Ответ друга' : 'Приглашение хозяина', value: host ? '' : initialOffer });
   const output = h('textarea.zc-input', { rows: 2, readOnly: true, 'aria-label': host ? 'Приглашение' : 'Ответ' });
   for (const field of [input, output]) {
     field.onkeydown = e => e.stopPropagation();
@@ -15,13 +15,21 @@ export function browserInvite(menu, relay, join) {
     try { await navigator.clipboard.writeText(output.value); status.textContent = 'Код скопирован'; }
     catch { status.textContent = 'Скопируйте выделенный текст вручную.'; }
   }, 'small');
-  const codes = h('div', output, copy);
+  const copyLink = host ? menu.btn('Скопировать ссылку для друга', async () => {
+    try {
+      await navigator.clipboard.writeText(browserInviteLink(output.value));
+      status.textContent = 'Ссылка скопирована. Друг откроет её и сразу увидит приглашение.';
+    } catch { status.textContent = 'Не удалось скопировать ссылку. Отправьте код вручную.'; }
+  }, 'small') : null;
+  const codes = h('div', output, copy, copyLink);
   codes.hidden = true;
   let peer = relay?.pendingPeer;
   if (peer?.readyState === 0 && peer.invitation) {
     output.value = peer.invitation;
     codes.hidden = false;
     status.textContent = 'Вставьте ответ друга ниже.';
+  } else if (!host && initialOffer) {
+    status.textContent = 'Приглашение из ссылки готово. Нажмите «Получить ответ».';
   }
   const create = menu.btn(host ? 'Создать приглашение' : 'Получить ответ', async () => {
     let created = false;
