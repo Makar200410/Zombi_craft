@@ -28,7 +28,7 @@ export function joinEndpoint(address) {
     const url = new URL(explicitScheme ? value : 'ws://' + value);
     if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) ||
         !url.hostname || url.username || url.password || !['/', '/play.html', '/index.html'].includes(url.pathname) ||
-        url.search || url.hash) throw new Error();
+        url.search || url.hash || url.port === '0') throw new Error();
     const secure = url.protocol === 'https:' || url.protocol === 'wss:';
     // URL strips an explicit default port such as :80. Keep the selected endpoint.
     const authority = value.split('/')[0];

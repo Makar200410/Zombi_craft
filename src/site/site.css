@@ -66,6 +66,10 @@ h1{font:900 clamp(102px,10vw,160px)/.78 'Barlow Condensed',Impact,sans-serif;let
 h2,h3,summary{font-family:Oswald,'Arial Narrow',sans-serif;font-weight:600}
 h2{font-size:clamp(39px,4.7vw,72px);line-height:1.08;letter-spacing:-.03em;text-transform:uppercase}
 .section-intro p{color:var(--muted);max-width:440px;font-size:15px;line-height:1.75}
+.news-list article{padding-block:20px;border-top:1px solid var(--line)}
+.news-list time,.news-list p{color:var(--muted)}
+.news-list h3{margin-block:8px}
+.news-list p{max-width:65ch;line-height:1.65}
 .strategy-grid{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);background:var(--panel)}
 .strategy-grid article{padding:26px 28px 30px}
 .strategy-grid article+article{border-left:1px solid var(--line)}
