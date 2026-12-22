@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { joinEndpoint } from './transport.js';
+import { initialJoinAddress, joinEndpoint } from './transport.js';
+
+test('opening a LAN invitation prefills the current host even if an old address is saved', () => {
+  const saved = '192.168.1.2:27015';
+  assert.equal(initialJoinAddress(new URL('http://192.168.1.5:27015/play.html'), saved), '192.168.1.5:27015');
+  assert.equal(initialJoinAddress(new URL('https://example.com/play.html'), saved), saved);
+});
 
 test('LAN addresses accept a bare IP, an explicit port and shared URLs', () => {
   for (const address of ['192.168.1.5', '192.168.1.5:27015', 'http://192.168.1.5:27015/']) {

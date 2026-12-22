@@ -3,6 +3,14 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 const LocalMultiplayer = registerPlugin('LocalMultiplayer');
 export const LAN_PORT = 27015;
 
+export function initialJoinAddress(location, savedAddress) {
+  // A page served by a LAN host is an invitation to that host's current world.
+  if (location.protocol === 'http:' && location.port === String(LAN_PORT)) {
+    return location.host;
+  }
+  return savedAddress;
+}
+
 export function hasAndroidLan() {
   return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('LocalMultiplayer');
 }

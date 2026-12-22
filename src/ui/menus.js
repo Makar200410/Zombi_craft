@@ -4,7 +4,7 @@ import { CREDITS } from '../audio/library.js';
 import { AGES } from '../systems/ages.js';
 import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
-import { hasAndroidLan, hostBridge } from '../net/transport.js';
+import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
 
 const agoText = (t) => { const m = Math.round((Date.now() - (t || 0)) / 60000); if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; const hh = Math.round(m / 60); if (hh < 24) return hh + ' ч назад'; const d = Math.round(hh / 24); return d + ' дн назад'; };
 
@@ -155,7 +155,7 @@ export class Menus {
     c.append(h('h2.zc-h', 'Сетевая игра'));
     let addr = '', name = '';
     try { addr = localStorage.getItem('zc_net_addr') || ''; name = localStorage.getItem('zc_net_name') || ''; } catch (e) { /* ignore */ }
-    if (!addr && location.protocol === 'http:' && location.port === '27015') addr = location.hostname + ':27015';   // opened from the host's server
+    addr = initialJoinAddress(location, addr);
     const addrIn = h('input.zc-input', { type: 'url', inputmode: 'url', autocapitalize: 'none', spellcheck: false, placeholder: '192.168.1.5:27015', value: addr, maxlength: 255 });
     const nameIn = h('input.zc-input', { type: 'text', placeholder: 'Игрок', value: name, maxlength: 20 });
     for (const el of [addrIn, nameIn]) el.addEventListener('keydown', (e) => e.stopPropagation());
