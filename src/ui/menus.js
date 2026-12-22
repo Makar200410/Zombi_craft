@@ -6,6 +6,7 @@ import { AGES } from '../systems/ages.js';
 import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
 import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
+import { browserInvitation } from '../net/browserPeer.js';
 
 const agoText = (t) => { const m = Math.round((Date.now() - (t || 0)) / 60000); if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; const hh = Math.round(m / 60); if (hh < 24) return hh + ' ч назад'; const d = Math.round(hh / 24); return d + ' дн назад'; };
 
@@ -236,7 +237,7 @@ export class Menus {
       h('div.zc-field', h('span.zc-field-lbl', 'За кого играть'), roleRow, roleHint),
       err,
       h('div.zc-row.end', this.btn('Назад', () => this.page('home'), 'ghost'), this.btn('Подключиться', () => go(), 'primary', glyph('play'))),
-      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go) : null);
+      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go, browserInvitation(location.href)) : null);
     for (const input of [addrIn, nameIn]) input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') { event.preventDefault(); go(); }
     });

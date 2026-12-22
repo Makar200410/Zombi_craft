@@ -12,6 +12,28 @@ export function decodeCode(code, type) {
   throw new Error('Проверьте код и скопируйте его целиком.');
 }
 
+/** A private invitation URL: the offer stays after # and is never sent to the web server. */
+export function browserInviteLink(code, base = location.href) {
+  const { sdp } = decodeCode(code, 'offer');
+  const offer = 'ZC1-offer-' + btoa(sdp);
+  const url = new URL(base);
+  url.search = '';
+  url.hash = 'join=' + encodeURIComponent(offer);
+  return url.href;
+}
+
+/** Return a validated browser offer embedded in an invitation URL, or an empty string. */
+export function browserInvitation(url = location.href) {
+  try {
+    const code = new URLSearchParams(new URL(url).hash.slice(1)).get('join');
+    if (!code) return '';
+    const { sdp } = decodeCode(code, 'offer');
+    return 'ZC1-offer-' + btoa(sdp);
+  } catch {
+    return '';
+  }
+}
+
 export function browserPeer() {
   const pc = new RTCPeerConnection();
   const channel = pc.createDataChannel('zc', { negotiated: true, id: 0 });

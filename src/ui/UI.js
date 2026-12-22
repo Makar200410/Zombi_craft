@@ -167,9 +167,9 @@ export class UI {
   }
 
   // ---------------------------------------------------------------- flow
-  showMainMenu() {
+  showMainMenu(page = 'home') {
     this._setState('menu');
-    this.menus.showMain();
+    this.menus.showMain(page);
     this._unlockPointer();
   }
   _setState(s) {

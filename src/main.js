@@ -1,5 +1,6 @@
 import { goal } from './site/analytics.js';
 import { Game } from './core/Game.js';
+import { browserInvitation } from './net/browserPeer.js';
 
 // All procedural art / UI icons are small 2D canvases that get read back (toDataURL, getImageData).
 // GPU-backed canvases make every read-back a synchronous GPU round-trip (100+ ms each on phones),
@@ -28,7 +29,7 @@ async function main() {
   loader?.classList.add('hidden');
   setTimeout(() => loader?.remove(), 800);
   if (game.debug || new URLSearchParams(location.search).has('autostart')) game.begin();
-  else game.ui.showMainMenu?.();
+  else game.ui.showMainMenu?.(browserInvitation(location.href) ? 'net' : 'home');
 }
 
 main().catch((e) => {
