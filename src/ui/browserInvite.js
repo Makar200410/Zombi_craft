@@ -17,18 +17,20 @@ export function browserInvite(menu, relay, join) {
   }, 'small');
   const codes = h('div', output, copy);
   codes.hidden = true;
-  let peer = relay?.peer;
+  let peer = relay?.pendingPeer;
   if (peer?.readyState === 0 && peer.invitation) {
     output.value = peer.invitation;
     codes.hidden = false;
     status.textContent = 'Вставьте ответ друга ниже.';
   }
   const create = menu.btn(host ? 'Создать приглашение' : 'Получить ответ', async () => {
+    let created = false;
     create.disabled = true;
     codes.hidden = true;
     status.textContent = 'Создаём код…';
     try {
       peer = host ? relay.invite() : browserPeer();
+      created = true;
       if (!host) {
         menu.pendingPeer?.close();
         menu.pendingPeer = peer;
@@ -40,7 +42,10 @@ export function browserInvite(menu, relay, join) {
         if (current === peer) status.textContent = 'Связь закрыта. Создайте новые коды.';
       };
       peer.onopen = () => {
-        status.textContent = 'Соединение установлено';
+        if (host && relay.pendingPeer === current) relay.pendingPeer = null;
+        status.textContent = host
+          ? 'Друг подключён. Можно создать приглашение для следующего игрока.'
+          : 'Соединение установлено';
         if (!host && menu.pendingPeer === current && input.isConnected) join(current);
       };
       output.value = await peer.code(host ? undefined : input.value);
@@ -48,7 +53,7 @@ export function browserInvite(menu, relay, join) {
       codes.hidden = false;
       status.textContent = host ? 'Отправьте код другу и вставьте его ответ ниже.' : 'Верните этот код хозяину и дождитесь подключения.';
     } catch (error) {
-      if (peer?.readyState === 0) peer.close();
+      if (created && peer?.readyState === 0) peer.close();
       status.textContent = error.message;
     } finally { create.disabled = false; }
   }, 'small');

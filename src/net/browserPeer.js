@@ -71,26 +71,41 @@ export function browserPeer() {
 
 // Adapt the existing LAN relay envelopes. Only the host assigns the guest ID.
 export function browserRelay() {
+  let nextId = 0;
   const relay = {
     readyState: 1,
+    peers: new Map(),
     invite() {
-      if (relay.peer?.readyState === 1) throw new Error('Друг уже подключён.');
-      relay.peer?.close();
+      if (relay.pendingPeer?.readyState === 0) throw new Error('Сначала завершите текущее приглашение.');
+      const id = ++nextId;
       const peer = relay.peer = browserPeer();
-      peer.onmessage = ({ data }) => relay.onmessage({ data: JSON.stringify({ from: 1, d: data }) });
-      peer.onclose = () => relay.onmessage({ data: JSON.stringify({ sys: 'leave', id: 1 }) });
+      relay.pendingPeer = peer;
+      relay.peers.set(id, peer);
+      peer.onmessage = ({ data }) => relay.onmessage({ data: JSON.stringify({ from: id, d: data }) });
+      peer.onclose = () => {
+        if (relay.peers.get(id) !== peer) return;
+        relay.peers.delete(id);
+        if (relay.pendingPeer === peer) relay.pendingPeer = null;
+        relay.onmessage({ data: JSON.stringify({ sys: 'leave', id }) });
+      };
       return peer;
     },
     send(raw) {
       const { to, d } = JSON.parse(raw);
-      if (to === '*' || to === 1) relay.peer?.send(d);
+      if (to === '*') {
+        for (const peer of relay.peers.values()) peer.send(d);
+      } else relay.peers.get(to)?.send(d);
     },
     close() {
+      if (relay.readyState === 3) return;
       relay.readyState = 3;
-      if (relay.peer) {
-        relay.peer.onclose = null;
-        relay.peer.close();
+      for (const peer of relay.peers.values()) {
+        peer.onclose = null;
+        peer.close();
       }
+      relay.peers.clear();
+      relay.pendingPeer = null;
+      relay.peer = null;
     },
   };
   return relay;
