@@ -10,7 +10,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     field.spellcheck = false;
   }
   const status = h('div.zc-note', { role: 'status' });
-  const copy = menu.btn('Скопировать код', async () => {
+  const copy = menu.btn(host ? 'Скопировать приглашение' : 'Скопировать ответ', async () => {
     output.select();
     try { await navigator.clipboard.writeText(output.value); status.textContent = 'Код скопирован'; }
     catch { status.textContent = 'Скопируйте выделенный текст вручную.'; }
@@ -29,9 +29,12 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     codes.hidden = false;
     status.textContent = 'Вставьте ответ друга ниже.';
   } else if (!host && initialOffer) {
-    status.textContent = 'Приглашение из ссылки готово. Нажмите «Получить ответ».';
+    status.textContent = 'Приглашение из ссылки получено. Готовим ответ…';
   }
-  const create = menu.btn(host ? 'Создать приглашение' : 'Получить ответ', async () => {
+  let creating = false;
+  const createCode = async () => {
+    if (creating) return;
+    creating = true;
     let created = false;
     create.disabled = true;
     codes.hidden = true;
@@ -63,9 +66,10 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     } catch (error) {
       if (created && peer?.readyState === 0) peer.close();
       status.textContent = error.message;
-    } finally { create.disabled = false; }
-  }, 'small');
-  const accept = menu.btn('Принять ответ', async () => {
+    } finally { creating = false; create.disabled = false; }
+  };
+  const create = menu.btn(host ? 'Создать приглашение' : 'Получить новый ответ', createCode, 'small');
+  const acceptAnswer = async () => {
     if (!peer || peer.readyState !== 0) {
       status.textContent = peer?.readyState === 1 ? 'Друг уже подключён.' : 'Сначала создайте приглашение.';
       return;
@@ -73,9 +77,24 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     status.textContent = 'Соединяемся…';
     try { await peer.accept(input.value); }
     catch { status.textContent = 'Проверьте ответ для этого приглашения.'; }
-  }, 'small');
+  };
+  const accept = menu.btn('Принять ответ', acceptAnswer, 'small');
+  const paste = host ? menu.btn('Вставить ответ и подключить', async () => {
+    try {
+      input.value = await navigator.clipboard.readText();
+      await acceptAnswer();
+    } catch {
+      status.textContent = 'Браузер не дал доступ к буферу. Вставьте ответ в поле вручную.';
+      input.focus();
+    }
+  }, 'small') : null;
+  // An invitation link already contains the offer. Producing the answer does not need another click;
+  // the guest only has to copy it back to the host.
+  if (!host && initialOffer) queueMicrotask(() => { if (input.isConnected) createCode(); });
   return h('div.zc-net-box',
     h('b', 'Два браузера в одной сети Wi-Fi'),
-    h('div.zc-note', 'Обменяйтесь кодами в личном чате. Они содержат сетевые адреса. Держите обе вкладки открытыми.'),
-    ...(host ? [create, codes, status, input, accept] : [input, create, status, codes]));
+    h('div.zc-note', host
+      ? '1. Создайте ссылку и отправьте другу. 2. Вставьте его ответ. Держите вкладку открытой.'
+      : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
+    ...(host ? [create, codes, status, input, paste, accept] : [input, create, status, codes]));
 }
