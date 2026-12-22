@@ -2,6 +2,49 @@
 // old worlds immediately get the same clan layout from their alliances and vassal ownership.
 export const HOME_SIDE = 'P';
 
+const DOCTRINES = [
+  {
+    id: 'merchants', name: 'Торговая лига',
+    bonus: 'Богатство деревень растёт на 20% быстрее.',
+    income: 1.2, buildCost: 1, training: 1, power: 1,
+  },
+  {
+    id: 'builders', name: 'Союз зодчих',
+    bonus: 'Здания и новые эпохи обходятся на 15% дешевле.',
+    income: 1, buildCost: 0.85, training: 1, power: 1,
+  },
+  {
+    id: 'warriors', name: 'Воинская дружина',
+    bonus: 'Воины обучаются на 25% быстрее, сила войска выше на 15%.',
+    income: 1, buildCost: 1, training: 1.25, power: 1.15,
+  },
+];
+
+/** A doctrine is derived rather than saved, so old saves and network snapshots stay compatible. */
+export function clanDoctrine(leader) {
+  if (!leader || !Number.isInteger(leader.i)) return DOCTRINES[1];
+  return DOCTRINES[((leader.i % DOCTRINES.length) + DOCTRINES.length) % DOCTRINES.length];
+}
+
+/** Player-facing shared objective for a doctrine. Progress is always an integer from 0 to 100. */
+export function clanGoal(id, stats = {}) {
+  let text, progress;
+  if (id === 'merchants') {
+    const target = Math.max(500, (stats.size || 1) * 500);
+    text = `Собрать казну ${target}`;
+    progress = (stats.wealth || 0) / target * 100;
+  } else if (id === 'warriors') {
+    text = 'Стать сильнейшим кланом';
+    const enemy = Math.max(1, stats.strongestEnemy || 0);
+    progress = (stats.power || 0) / enemy * 100;
+  } else {
+    text = 'Развить все деревни до X эпохи';
+    const tiers = stats.tiers?.length ? stats.tiers : [0];
+    progress = tiers.reduce((sum, tier) => sum + Math.max(0, Math.min(10, tier || 0)), 0) / tiers.length * 10;
+  }
+  return { text, progress: Math.max(0, Math.min(100, Math.round(progress))) };
+}
+
 const validSide = (side, townCount) => side === HOME_SIDE || (Number.isInteger(side) && side >= 0 && side < townCount);
 
 /**

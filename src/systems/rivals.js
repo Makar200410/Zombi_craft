@@ -21,7 +21,7 @@ import { AGES } from './ages.js';
 import { mulberry32 } from '../core/rng.js';
 import { RESOURCE_LABELS } from '../core/items.js';
 import { TownLife } from './townLife.js';
-import { allianceComponents } from './clans.js';
+import { allianceComponents, clanDoctrine, clanGoal } from './clans.js';
 
 const NAMES = ['Ольховка', 'Каменка', 'Сосновка', 'Берёзовый Лог', 'Заречье', 'Волчья Падь', 'Медвежий Угол', 'Красный Бор', 'Ясная Поляна', 'Луговое', 'Овражки', 'Дубравино'];
 export const RIVAL_COLORS = ['#d04040', '#4070d0', '#40b060', '#e0b030', '#9050d0', '#30b0c0', '#e07030', '#8a8a8a'];
@@ -126,7 +126,8 @@ export class Rivals {
     if (r.rel === 'war') return true;
     return r.owner !== null && this.list[r.owner]?.rel === 'war';
   }
-  power(r) { return r.army * (1 + r.tier * 0.35); }
+  _basePower(r) { return r.army * (1 + r.tier * 0.35); }
+  power(r) { return this._basePower(r) * this.clanDoctrine(r.i).power; }
   /** Is town i an enemy of the village this computer runs? (the host's, or a joined ruler's own town) */
   foeOfHome(i) {
     const net = this.game.net, me = net?.ownVillage ? net.siegeTown : 'P';
@@ -141,20 +142,33 @@ export class Rivals {
     return d;
   }
 
+  clanDoctrine(side) {
+    return this.clans().find(clan => clan.members.includes(side))?.doctrine || clanDoctrine(null);
+  }
+
   /** Strategic blocs derived from alliances and vassal ownership. Kept derived for old-save compatibility. */
   clans() {
     const groups = allianceComponents(this.list.length, this.pacts, this.list.map(r => r.owner));
-    return groups.map(members => {
+    const clans = groups.map(members => {
       const towns = members.filter(side => side !== 'P').map(i => this.list[i]).filter(Boolean);
       const player = members.includes('P');
-      const power = (player ? this.playerDefense() : 0) + towns.reduce((sum, r) => sum + this.power(r), 0);
-      const leader = towns.reduce((best, r) => !best || this.power(r) > this.power(best) ? r : best, null);
+      const leader = towns.reduce((best, r) => !best || this._basePower(r) > this._basePower(best) ? r : best, null);
+      const doctrine = clanDoctrine(leader);
+      const power = ((player ? this.playerDefense() : 0) + towns.reduce((sum, r) => sum + this._basePower(r), 0)) * doctrine.power;
       return {
-        members, towns, player, power,
+        members, towns, player, power, doctrine,
         name: player ? 'Ваш клан' : towns.length > 1 ? `Союз «${leader?.name || '?'}»` : `«${leader?.name || '?'}»`,
         color: player ? '#9fe3a0' : leader?.color || '#8a8a8a',
       };
     });
+    for (const clan of clans) {
+      const strongestEnemy = clans.filter(other => other !== clan).reduce((best, other) => Math.max(best, other.power), 0);
+      const wealth = clan.towns.reduce((sum, r) => sum + (Number.isFinite(r.wealth) ? r.wealth : 0), 0)
+        + (clan.player ? (this.game.state.resources?.gold || 0) : 0);
+      const tiers = [...clan.towns.map(r => r.tier), ...(clan.player ? [Math.min(10, (this.game.state.age | 0) + 1)] : [])];
+      clan.goal = clanGoal(clan.doctrine.id, { wealth, size: clan.members.length, tiers, power: clan.power, strongestEnemy });
+    }
+    return clans;
   }
   canOutmatch(attacker, target, threshold) {
     const clans = this.clans();
@@ -365,17 +379,18 @@ export class Rivals {
   _grow(r, dt) {
     const g = this.game, playerTier = Math.min(10, (g.state.age | 0) + 1);
     const drive = r.drive || 1;
-    r.wealth += (r.pop * 0.05 + r.tier * 0.4) * dt * drive * (1 + 0.1 * ((r.hall || 1) - 1));
+    const doctrine = this.clanDoctrine(r.i);
+    r.wealth += (r.pop * 0.05 + r.tier * 0.4) * dt * drive * (1 + 0.1 * ((r.hall || 1) - 1)) * doctrine.income;
     // a town led by a player grows only by its leader's orders (see net/siege.js)
     if (r.commander != null || r.pvData) {
       r.next = { what: r.commander != null ? 'решает правитель ' + (r.commanderName || '') : 'ждёт своего правителя', pct: null };
-      if (r.army < r.armyCap) r.army = Math.min(r.armyCap, r.army + dt / Math.max(20, 60 - r.tier * 3));
+      if (r.army < r.armyCap) r.army = Math.min(r.armyCap, r.army + dt * doctrine.training / Math.max(20, 60 - r.tier * 3));
       return;
     }
     // vassals keep a part for their master
     if (r.owner !== null && r.owner !== 'player') { const o = this.list[r.owner]; if (o) { o.wealth += r.wealth * 0.002 * dt; r.wealth *= 1 - 0.002 * dt; } }
     // build the next planned building
-    const elig = this._eligible(r), cost = 40 + r.built * 12 * r.tier;
+    const elig = this._eligible(r), cost = Math.round((40 + r.built * 12 * r.tier) * doctrine.buildCost);
     if (r.built < elig && r.wealth >= cost) {
       r.wealth -= cost; r.built++;
       this._recount(r);
@@ -387,10 +402,10 @@ export class Rivals {
     const lead = drive >= 1.5 ? 3 : drive >= 1.1 ? 2 : drive >= 0.8 ? 1 : 0;
     const cap = Math.min(10, playerTier + lead + (r.aggro > 0.7 && lead < 3 ? 1 : 0));
     const ageTime = 360 / drive;
-    const tierCost = 200 * r.tier * r.tier;
+    const tierCost = Math.round(200 * r.tier * r.tier * doctrine.buildCost);
     // what the town is saving up for (shown in «Соседи»)
     const plan = this._plan(r);
-    if (r.built < elig) r.next = { what: BUILDING_TYPES[plan[r.built]?.type]?.name || 'здание', pct: Math.min(99, Math.round(r.wealth / (40 + r.built * 12 * r.tier) * 100)) };
+    if (r.built < elig) r.next = { what: BUILDING_TYPES[plan[r.built]?.type]?.name || 'здание', pct: Math.min(99, Math.round(r.wealth / cost * 100)) };
     else if (r.tier < cap) r.next = { what: 'эпоха «' + (AGES[r.tier]?.name || '') + '»', pct: Math.min(99, Math.round(Math.min(r.wealth / tierCost, r.tierT / ageTime) * 100)) };
     else r.next = { what: 'ждёт, пока вы догоните их по эпохе', pct: null };
     if (r.built >= elig && r.tier < cap && r.wealth >= tierCost && r.tierT > ageTime) {
@@ -401,7 +416,7 @@ export class Rivals {
       if (this._near(r, 400)) g.bus.emit('toast', { text: `«${r.name}» вступает в эпоху: ${AGES[r.tier - 1]?.name || ''}`, kind: 'info' });
     }
     // train soldiers (not while the player is besieging the town)
-    if (r.army < r.armyCap && !(this.atWarWithPlayer(r.i) && this._near(r, NEAR))) r.army = Math.min(r.armyCap, r.army + dt / Math.max(15, 45 - r.tier * 2));
+    if (r.army < r.armyCap && !(this.atWarWithPlayer(r.i) && this._near(r, NEAR))) r.army = Math.min(r.armyCap, r.army + dt * doctrine.training / Math.max(15, 45 - r.tier * 2));
   }
 
   /** Declarations of war and peace between the towns and with the player. */

@@ -80,6 +80,10 @@ export class RivalsPanel {
       const t = net.siegeState?.town;
       this.sum.textContent = t ? `Ваша деревня «${t.name}» · войско ${t.army}` : '';
       if (!t) { this.body.append(h('div.zc-rv-empty', 'Ждём донесений от хозяина мира…')); return; }
+      if (t.clan) this.body.append(h('div.zc-rv-town', { style: `border-left-color:${t.color}` },
+        h('div.zc-rv-head', h('b', `Доктрина: ${t.clan.name}`), h('span.zc-rv-st', `${t.clan.goal.progress}%`)),
+        h('div.zc-rv-line', t.clan.bonus),
+        h('div.zc-rv-line', `Общая цель: ${t.clan.goal.text}`)));
       this.body.append(...this.ui.siege.diplomacy(t));
       return;
     }
@@ -105,7 +109,10 @@ export class RivalsPanel {
       h('div.zc-rv-line', 'На рассвете богатейшая деревня ИИ может пополнить казну беднейшей до 100. Она отдаёт до 10% богатства и оставляет себе минимум 100.'),
       ...clans.map(clan => {
         const members = [clan.player ? 'ваша деревня' : null, ...clan.towns.map(r => `«${r.name}»`)].filter(Boolean).join(', ');
-        return h('div.zc-rv-line', { style: `color:${clan.color}` }, `${clan.name}: сила ${Math.round(clan.power)} · ${members}`);
+        return h('div.zc-rv-line', { style: `color:${clan.color}` },
+          `${clan.name}: сила ${Math.round(clan.power)} · ${members}`,
+          h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
+          h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
       })));
     for (const m of ms) {
       const r = m.r, [st, col] = STATUS[m.status];

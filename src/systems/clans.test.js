@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allianceComponents, HOME_SIDE } from './clans.js';
+import { allianceComponents, clanDoctrine, clanGoal, HOME_SIDE } from './clans.js';
 
 test('alliances form transitive strategic clans', () => {
   assert.deepEqual(allianceComponents(4, ['0:P', '0:2', '1:3']), [
@@ -23,6 +23,27 @@ test('invalid and legacy treaty entries are ignored safely', () => {
     [0],
     [1],
   ]);
+});
+
+test('the strongest town gives its clan a stable doctrine', () => {
+  assert.equal(clanDoctrine(null).id, 'builders');
+  assert.equal(clanDoctrine({ i: 0 }).id, 'merchants');
+  assert.equal(clanDoctrine({ i: 1 }).id, 'builders');
+  assert.equal(clanDoctrine({ i: 2 }).id, 'warriors');
+  assert.equal(clanDoctrine({ i: 5 }).id, 'warriors');
+});
+
+test('clan goals report useful bounded progress for every doctrine', () => {
+  assert.deepEqual(clanGoal('merchants', { wealth: 125, size: 2 }), {
+    text: 'Собрать казну 1000', progress: 13,
+  });
+  assert.deepEqual(clanGoal('builders', { tiers: [3, 5] }), {
+    text: 'Развить все деревни до X эпохи', progress: 40,
+  });
+  assert.deepEqual(clanGoal('warriors', { power: 75, strongestEnemy: 50 }), {
+    text: 'Стать сильнейшим кланом', progress: 100,
+  });
+  assert.equal(clanGoal('warriors', { power: 10, strongestEnemy: 1000 }).progress, 1);
 });
 
 test('AI avoids indirect allies but can attack after the pact breaks', async t => {
@@ -96,4 +117,54 @@ test('clients, enemies and active or offline player towns cannot initiate aid', 
   rivals.list[0].pvData = {};
   rivals._tribute();
   assert.deepEqual(rivals.list.map(r => r.wealth), [400, 60, 10, 900]);
+});
+
+function growthWorld(doctrine, town = {}) {
+  const queued = [];
+  return {
+    rivals: Object.assign(Object.create(null), {
+      game: { state: { age: 0 }, bus: { emit() {} } },
+      list: [],
+      clanDoctrine: () => doctrine,
+      _eligible: () => 1,
+      _plan: () => [{ type: 'house' }],
+      _recount() {},
+      _queue: (...args) => queued.push(args),
+      atWarWithPlayer: () => false,
+      _near: () => false,
+    }),
+    town: {
+      i: 0, pop: 10, tier: 1, drive: 1, hall: 1, commander: null, pvData: null,
+      owner: null, built: 1, wealth: 0, army: 0, armyCap: 10, tierT: 0, aggro: 0,
+      ...town,
+    },
+    queued,
+  };
+}
+
+test('merchant doctrine increases town income', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const normal = growthWorld({ income: 1, buildCost: 1, training: 1 });
+  const merchant = growthWorld(clanDoctrine({ i: 0 }));
+  Rivals.prototype._grow.call(normal.rivals, normal.town, 10);
+  Rivals.prototype._grow.call(merchant.rivals, merchant.town, 10);
+  assert.equal(merchant.town.wealth, normal.town.wealth * 1.2);
+});
+
+test('builder doctrine can begin affordable construction sooner', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const { rivals, town, queued } = growthWorld(clanDoctrine({ i: 1 }), { built: 0, wealth: 35 });
+  Rivals.prototype._grow.call(rivals, town, 0);
+  assert.equal(town.built, 1);
+  assert.equal(town.wealth, 1);
+  assert.equal(queued.length, 1);
+});
+
+test('warrior doctrine recruits soldiers faster', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const normal = growthWorld({ income: 1, buildCost: 1, training: 1 });
+  const warrior = growthWorld(clanDoctrine({ i: 2 }));
+  Rivals.prototype._grow.call(normal.rivals, normal.town, 10);
+  Rivals.prototype._grow.call(warrior.rivals, warrior.town, 10);
+  assert.equal(warrior.town.army, normal.town.army * 1.25);
 });

@@ -286,7 +286,8 @@ export class Siege {
     const R = this.rivals, plan = R._plan(r), elig = R._eligible(r);
     if (r.built >= plan.length) return undefined;
     if (r.built >= elig) return null;
-    return { name: BUILDING_TYPES[plan[r.built].type]?.name || 'здание', type: plan[r.built].type, cost: Math.round((40 + r.built * 12 * r.tier) * 1.2) };
+    const mul = R.clanDoctrine(r.i).buildCost;
+    return { name: BUILDING_TYPES[plan[r.built].type]?.name || 'здание', type: plan[r.built].type, cost: Math.round((40 + r.built * 12 * r.tier) * 1.2 * mul) };
   }
   hallCost(r) { return 120 * (r.hall || 1) * (r.hall || 1); }
   techCost(id) { const t = TECHS[id]; if (!t) return 0; let n = 0; for (const k in t.cost) n += t.cost[k]; return Math.round(n * 1.2 + t.points); }
@@ -300,7 +301,7 @@ export class Siege {
     if (r.wealth < this.techCost(id)) return `Нужно ${this.techCost(id)} богатства`;
     return null;
   }
-  ageCost(r) { return 200 * r.tier * r.tier; }
+  ageCost(r) { return Math.round(200 * r.tier * r.tier * this.rivals.clanDoctrine(r.i).buildCost); }
   ageBlock(r) {
     const a = AGES[r.tier];
     if (!a || a.soon) return 'Это последняя эпоха';
@@ -317,6 +318,15 @@ export class Siege {
   hordeRegen() { const g = this.game; return (g.state.isNight ? 2.2 : 0.7) * (1 + 0.12 * (g.state.age | 0)); }
   costOf(e) { return Math.ceil(e[2] * (this.game.state.isNight ? 1 : DAY_MUL)); }
   recruitCost(r) { return 25 + r.tier * 12; }
+  townIncome(r) {
+    const doctrine = this.rivals.clanDoctrine(r.i);
+    return Math.round((r.pop * 0.05 + r.tier * 0.4) * (r.drive || 1) * (1 + 0.1 * ((r.hall || 1) - 1)) * doctrine.income * 60);
+  }
+  clanState(r) {
+    const clan = this.rivals.clans().find(c => c.members.includes(r.i));
+    if (!clan) return null;
+    return { name: clan.doctrine.name, bonus: clan.doctrine.bonus, goal: clan.goal };
+  }
   _villageCenter() { const th = this.game.village?.townHall; return th?.center || { x: this.game.world.size / 2, z: this.game.world.size / 2 }; }
 
   /** At dusk the dead also come for every town a player commands. */
@@ -356,7 +366,7 @@ export class Siege {
         const nb = this.nextBuild(r), a = AGES[r.tier];
         this.net._sendTo(p.cid, { t: 'siege', role: 'rival', town: {
           i: r.i, name: r.name, color: r.color, tier: r.tier, army: Math.floor(r.army), cap: r.armyCap, wealth: Math.floor(r.wealth), pop: Math.round(r.pop),
-          income: Math.round((r.pop * 0.05 + r.tier * 0.4) * (r.drive || 1) * (1 + 0.1 * ((r.hall || 1) - 1)) * 60),
+          income: this.townIncome(r), clan: this.clanState(r),
           hall: r.hall || 1, hallCost: this.hallCost(r), hallMax: Math.min(10, r.tier + 1), built: r.built, plan: R._plan(r).length,
           next: nb ? { name: nb.name, cost: nb.cost } : null,
           age: a && !a.soon ? { name: a.name, cost: this.ageCost(r), why: this.ageBlock(r), th: a.req.th, techs: a.req.techs } : null,
