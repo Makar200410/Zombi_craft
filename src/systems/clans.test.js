@@ -24,3 +24,29 @@ test('invalid and legacy treaty entries are ignored safely', () => {
     [1],
   ]);
 });
+
+test('AI avoids indirect allies but can attack after the pact breaks', async t => {
+  const { Rivals } = await import('./rivals.js');
+  t.mock.method(Math, 'random', () => 0);
+  for (const target of ['P', 2]) {
+    const attacks = [];
+    const rivals = Object.assign(Object.create(Rivals.prototype), {
+      game: { state: { age: 4, day: 5 }, world: { size: 100 } },
+      list: [0, 1, 2].map(i => ({
+        i, owner: null, tier: 1, army: 10, aggro: 1, x: i, z: 0,
+        warT: i ? 100 : 0, rel: target === 'P' ? 'peace' : 'war',
+      })),
+      pacts: new Set(['0:1', '1:' + target]), wars: new Set(), warCD: 0,
+      playerDefense: () => 5,
+      declareWar: () => attacks.push('P'),
+      townWar: (_, town) => attacks.push(town.i),
+    });
+    if (target === 'P') rivals.list[2].x = 1000;
+    rivals._diplomacy(1);
+    assert.deepEqual(attacks, []);
+    rivals.pacts.delete('1:' + target);
+    rivals.list[0].warT = 0;
+    rivals._diplomacy(1);
+    assert.deepEqual(attacks, [target]);
+  }
+});
