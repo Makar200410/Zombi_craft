@@ -50,3 +50,50 @@ test('AI avoids indirect allies but can attack after the pact breaks', async t =
     assert.deepEqual(attacks, [target]);
   }
 });
+
+async function aidWorld() {
+  const { Rivals } = await import('./rivals.js');
+  return Object.assign(Object.create(Rivals.prototype), {
+    game: { state: {}, net: {}, bus: { emit() {} } },
+    list: [400, 60, 10, 900].map((wealth, i) => ({ i, wealth, tier: 1, army: 2 })),
+    wars: new Set(), pacts: new Set(['0:1', '1:2']),
+  });
+}
+
+test('dawn aid crosses indirect alliances once and persists in saves and snapshots', async () => {
+  const rivals = await aidWorld();
+  rivals._tribute();
+  for (const net of [true, false]) {
+    assert.deepEqual(rivals.serialize({ net }).list.map(r => r.wealth), [360, 60, 50, 900]);
+  }
+  rivals.pacts.clear();
+  rivals._tribute();
+  assert.equal(rivals.list[0].wealth, 360);
+});
+
+test('aid respects donor reserve and recipient ceiling', async () => {
+  const rivals = await aidWorld();
+  const [rich, , poor] = rivals.list;
+  rich.wealth = 103;
+  rivals._tribute();
+  assert.deepEqual([rich.wealth, poor.wealth], [100, 13]);
+  rich.wealth = 2000;
+  rivals._tribute();
+  assert.deepEqual([rich.wealth, poor.wealth], [1913, 100]);
+});
+
+test('clients, enemies and active or offline player towns cannot initiate aid', async () => {
+  const rivals = await aidWorld();
+  rivals.game.net.isClient = true;
+  rivals._tribute();
+  rivals.game.net.isClient = false;
+  rivals.wars.add('0:2');
+  rivals._tribute();
+  rivals.wars.clear();
+  rivals.list[0].commander = 0;
+  rivals._tribute();
+  rivals.list[0].commander = null;
+  rivals.list[0].pvData = {};
+  rivals._tribute();
+  assert.deepEqual(rivals.list.map(r => r.wealth), [400, 60, 10, 900]);
+});
