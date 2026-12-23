@@ -21,7 +21,7 @@ import { AGES } from './ages.js';
 import { mulberry32 } from '../core/rng.js';
 import { RESOURCE_LABELS } from '../core/items.js';
 import { TownLife } from './townLife.js';
-import { allianceComponents, clanDoctrine, clanGoal } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal } from './clans.js';
 
 const NAMES = ['Ольховка', 'Каменка', 'Сосновка', 'Берёзовый Лог', 'Заречье', 'Волчья Падь', 'Медвежий Угол', 'Красный Бор', 'Ясная Поляна', 'Луговое', 'Овражки', 'Дубравино'];
 export const RIVAL_COLORS = ['#d04040', '#4070d0', '#40b060', '#e0b030', '#9050d0', '#30b0c0', '#e07030', '#8a8a8a'];
@@ -167,6 +167,7 @@ export class Rivals {
         + (clan.player ? (this.game.state.resources?.gold || 0) : 0);
       const tiers = [...clan.towns.map(r => r.tier), ...(clan.player ? [Math.min(10, (this.game.state.age | 0) + 1)] : [])];
       clan.goal = clanGoal(clan.doctrine.id, { wealth, size: clan.members.length, tiers, power: clan.power, strongestEnemy });
+      clan.council = clanCouncilBoon(clan.doctrine.id, clan.members.length - (clan.player ? 1 : 0));
     }
     return clans;
   }
@@ -791,6 +792,39 @@ export class Rivals {
     r.clanSupportDay = st.day;
     g.bus.emit('toast', { text: `Припасы доставлены в «${r.name}»: развитие +75`, kind: 'good', share: true });
     g.bus.emit('rivals:changed', { i: r.i });
+    return true;
+  }
+  /** Ask the allied clan villages for doctrine-specific supplies once per game day. */
+  callClanCouncil() {
+    const g = this.game, st = g.state;
+    const clan = this.clans().find(item => item.player);
+    const allies = (clan?.members.length || 0) - 1;
+    if (allies < 1) {
+      g.bus.emit('toast', { text: 'Для приказа совета нужна хотя бы одна союзная деревня', kind: 'warn' });
+      return false;
+    }
+    if (st.clanBoonDay === st.day) {
+      g.bus.emit('toast', { text: 'Сегодня клановый совет уже отправил припасы', kind: 'warn' });
+      return false;
+    }
+    const boon = clan.council || clanCouncilBoon(clan.doctrine.id, allies);
+    const delivered = {};
+    for (const [key, amount] of Object.entries(boon.resources)) {
+      const current = st.resources[key] || 0;
+      const cap = st.getCap?.(key) ?? Infinity;
+      const actual = Math.max(0, Math.min(amount, cap - current));
+      if (actual > 0) delivered[key] = actual;
+    }
+    if (!Object.keys(delivered).length) {
+      g.bus.emit('toast', { text: 'Склады заполнены — освободите место для припасов совета', kind: 'warn' });
+      return false;
+    }
+    // Mark the claim before addAll emits resources:changed and triggers an immediate autosave snapshot.
+    st.clanBoonDay = st.day;
+    st.addAll(delivered);
+    const goods = Object.entries(delivered).map(([key, amount]) => `${RESOURCE_LABELS[key] || key} +${amount}`).join(', ');
+    g.bus.emit('toast', { text: `Клановый совет: ${boon.label} — ${goods}`, kind: 'good', share: true });
+    g.bus.emit('rivals:changed', {});
     return true;
   }
   _tribute() {

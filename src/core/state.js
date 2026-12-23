@@ -17,6 +17,7 @@ export class GameState {
     this.siegePending = 0;         // age whose siege comes with the next wave (0 = none)
     this.finale = 0;               // 0 → 1 singularity built (plague next night) → 2 plague under way → 3 won
     this.ngPlus = 0;               // New Game+ cycle
+    this.clanBoonDay = 0;          // last day the allied clan council supplied the player village
     this.unlockedItems = new Set();
     this.stats = { kills: 0, wavesSurvived: 0, blocksMined: 0, blocksPlaced: 0, villagersLost: 0, treesFelled: 0 };
     this.questsDone = new Set();
@@ -106,7 +107,7 @@ export class GameState {
     return {
       resources: { ...this.resources }, day: this.day, timeOfDay: this.timeOfDay,
       researchDone: [...this.researchDone], unlockedItems: [...this.unlockedItems], stats: { ...this.stats },
-      difficulty: this.difficulty, seed: this.seed, age: this.age, siegePending: this.siegePending, finale: this.finale, ngPlus: this.ngPlus, questsDone: [...this.questsDone], weather: this.weather, bossesSlain: [...(this.bossesSlain || [])],
+      difficulty: this.difficulty, seed: this.seed, age: this.age, siegePending: this.siegePending, finale: this.finale, ngPlus: this.ngPlus, clanBoonDay: this.clanBoonDay, questsDone: [...this.questsDone], weather: this.weather, bossesSlain: [...(this.bossesSlain || [])],
     };
   }
   deserialize(o = {}) {
@@ -122,7 +123,7 @@ export class GameState {
     this.day = o.day || 1; this.timeOfDay = o.timeOfDay ?? 0.3;
     this.researchDone = new Set(o.researchDone || []); this.unlockedItems = new Set(o.unlockedItems || []);
     Object.assign(this.stats, o.stats || {});
-    this.difficulty = o.difficulty || 'normal'; this.seed = o.seed ?? this.seed; this.age = o.age | 0; this.siegePending = o.siegePending | 0; this.finale = o.finale | 0; this.ngPlus = o.ngPlus | 0;
+    this.difficulty = o.difficulty || 'normal'; this.seed = o.seed ?? this.seed; this.age = o.age | 0; this.siegePending = o.siegePending | 0; this.finale = o.finale | 0; this.ngPlus = o.ngPlus | 0; this.clanBoonDay = o.clanBoonDay | 0;
     this.questsDone = new Set(o.questsDone || []); this._questsLegacy = !o.questsDone;
     this.weather = o.weather || null;
     this.bossesSlain = new Set(o.bossesSlain || []);     // dungeon bosses defeated (they don't come back)

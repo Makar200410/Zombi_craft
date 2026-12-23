@@ -31,6 +31,7 @@ export class RivalsPanel {
     dragScroll(this.body, { x: false, y: true });
     const rr = () => { if (this.open) this.render(); };
     this.game.bus.on('rivals:changed', rr);
+    this.game.bus.on('time:dawn', rr);
     this.game.bus.on('siege:state', () => { if (this.open && this._ruler) this.render(); });
     this.game.bus.on('resources:changed', () => { if (this.open && this.trade !== null) this.render(); });
     this.game.bus.on('ui:trade', ({ town }) => { this.trade = town; if (this.open) this.render(); else this.show(); });
@@ -63,6 +64,7 @@ export class RivalsPanel {
     else if (act === 'peace') say(R.propose('P', town, 'peace'));
     else if (act === 'unally') R.breakPact(town, 'P');
     else if (act === 'support' && r) R.supportAlly(r);
+    else if (act === 'council') R.callClanCouncil();
     else if (act === 'buy' && r) R.offerPeace(r);
     else if (act === 'answer') R.answer(extra.id, !!extra.yes, 'host');
     this.render();
@@ -104,6 +106,8 @@ export class RivalsPanel {
           h('button.zc-chipbtn.sel.ui-i', { onclick: () => this._dip('answer', null, { id: o.id, yes: 1 }) }, 'Принять'),
           h('button.zc-chipbtn.ui-i', { onclick: () => this._dip('answer', null, { id: o.id, yes: 0 }) }, 'Отказать'))));
     }
+    const councilUsed = this.game.state.clanBoonDay === this.game.state.day;
+    const councilGoods = Object.entries(ownClan?.council?.resources || {}).map(([key, amount]) => `${RESOURCE_LABELS[key] || key} +${amount}`).join(', ');
     this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#9fe3a0' },
       h('div.zc-rv-head', h('b', 'Кланы и баланс сил'), h('span.zc-rv-st', `${clans.length} кланов`)),
       h('div.zc-rv-line', 'Союзники и вассалы образуют общий стратегический блок. Его суммарная сила сдерживает соседей от нападения.'),
@@ -114,7 +118,13 @@ export class RivalsPanel {
           `${clan.name}: сила ${Math.round(clan.power)} · ${members}`,
           h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
           h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
-      })));
+      }),
+      ownClan?.members.length > 1 ? h('div.zc-rv-btns',
+        h('button.zc-chipbtn.ui-i' + (councilUsed ? '.off' : '.sel'), {
+          disabled: councilUsed,
+          title: councilUsed ? 'Совет снова соберётся завтра' : `Получить от союзников до: ${councilGoods}`,
+          onclick: () => this._dip('council', null),
+        }, councilUsed ? 'Припасы совета получены' : `Созвать совет: до ${councilGoods}`)) : null));
     for (const m of ms) {
       const r = m.r, [st, col] = STATUS[m.status];
       const foes = R.warsOf(r.i).map(i => R.get(i)?.name).filter(Boolean);

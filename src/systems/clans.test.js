@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allianceComponents, clanDoctrine, clanGoal, HOME_SIDE } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal, HOME_SIDE } from './clans.js';
 
 test('alliances form transitive strategic clans', () => {
   assert.deepEqual(allianceComponents(4, ['0:P', '0:2', '1:3']), [
@@ -44,6 +44,18 @@ test('clan goals report useful bounded progress for every doctrine', () => {
     text: 'Стать сильнейшим кланом', progress: 100,
   });
   assert.equal(clanGoal('warriors', { power: 10, strongestEnemy: 1000 }).progress, 1);
+});
+
+test('clan council supplies match the doctrine and cap large alliances', () => {
+  assert.deepEqual(clanCouncilBoon('merchants', 1), {
+    label: 'торговый караван', resources: { gold: 20 },
+  });
+  assert.deepEqual(clanCouncilBoon('builders', 2), {
+    label: 'строительные обозы', resources: { wood: 50, stone: 50 },
+  });
+  assert.deepEqual(clanCouncilBoon('warriors', 9), {
+    label: 'военные припасы', resources: { food: 60, iron: 30 },
+  });
 });
 
 test('AI avoids indirect allies but can attack after the pact breaks', async t => {
@@ -214,4 +226,60 @@ test('clan support rejects enemies, shortages and player-run towns', async () =>
   vassal.town.owner = 'player';
   assert.equal(Rivals.prototype.supportAlly.call(vassal.rivals, vassal.town), false);
   assert.deepEqual(vassal.state.resources, { food: 30, wood: 20 });
+});
+
+function councilWorld({ doctrine = 'merchants', members = ['P', 0], day = 6, claimedDay = 0, resources, caps = {} } = {}) {
+  const messages = [];
+  const observedClaimDays = [];
+  const state = {
+    day,
+    clanBoonDay: claimedDay,
+    resources: { gold: 0, wood: 0, stone: 0, food: 0, iron: 0, ...resources },
+    getCap(key) { return caps[key] ?? Infinity; },
+    addAll(resources) {
+      observedClaimDays.push(this.clanBoonDay);
+      for (const [key, amount] of Object.entries(resources)) this.resources[key] = Math.min(this.getCap(key), this.resources[key] + amount);
+    },
+  };
+  const rivals = Object.assign(Object.create(null), {
+    game: { state, bus: { emit(type, data) { if (type === 'toast') messages.push(data); } } },
+    clans: () => [{ player: true, members, doctrine: { id: doctrine } }],
+  });
+  return { rivals, state, messages, observedClaimDays };
+}
+
+test('the player clan can call one doctrine supply per day', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const { rivals, state, messages, observedClaimDays } = councilWorld();
+  assert.equal(Rivals.prototype.callClanCouncil.call(rivals), true);
+  assert.deepEqual(observedClaimDays, [6], 'claim day must be visible before addAll emits an autosave event');
+  assert.deepEqual(state.resources, { gold: 20, wood: 0, stone: 0, food: 0, iron: 0 });
+  assert.equal(state.clanBoonDay, 6);
+  assert.match(messages.at(-1).text, /торговый караван.*золото \+20/i);
+  assert.equal(Rivals.prototype.callClanCouncil.call(rivals), false);
+  assert.equal(state.resources.gold, 20);
+});
+
+test('the clan council needs an ally and becomes available on the next day', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const solo = councilWorld({ members: ['P'] });
+  assert.equal(Rivals.prototype.callClanCouncil.call(solo.rivals), false);
+  assert.match(solo.messages.at(-1).text, /союзная деревня/i);
+
+  const nextDay = councilWorld({ doctrine: 'builders', day: 7, claimedDay: 6 });
+  assert.equal(Rivals.prototype.callClanCouncil.call(nextDay.rivals), true);
+  assert.deepEqual(nextDay.state.resources, { gold: 0, wood: 25, stone: 25, food: 0, iron: 0 });
+});
+
+test('the council reports the supplies that actually fit in storage', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const partial = councilWorld({ resources: { gold: 95 }, caps: { gold: 100 } });
+  assert.equal(Rivals.prototype.callClanCouncil.call(partial.rivals), true);
+  assert.equal(partial.state.resources.gold, 100);
+  assert.match(partial.messages.at(-1).text, /золото \+5/i);
+
+  const full = councilWorld({ resources: { gold: 100 }, caps: { gold: 100 } });
+  assert.equal(Rivals.prototype.callClanCouncil.call(full.rivals), false);
+  assert.equal(full.state.clanBoonDay, 0);
+  assert.match(full.messages.at(-1).text, /склад/i);
 });

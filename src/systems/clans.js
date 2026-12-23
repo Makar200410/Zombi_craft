@@ -45,6 +45,14 @@ export function clanGoal(id, stats = {}) {
   return { text, progress: Math.max(0, Math.min(100, Math.round(progress))) };
 }
 
+/** Supplies a player village can request from its allies once per day. */
+export function clanCouncilBoon(id, allies = 1) {
+  const scale = Math.max(1, Math.min(3, allies | 0));
+  if (id === 'merchants') return { label: 'торговый караван', resources: { gold: 20 * scale } };
+  if (id === 'warriors') return { label: 'военные припасы', resources: { food: 20 * scale, iron: 10 * scale } };
+  return { label: 'строительные обозы', resources: { wood: 25 * scale, stone: 25 * scale } };
+}
+
 const validSide = (side, townCount) => side === HOME_SIDE || (Number.isInteger(side) && side >= 0 && side < townCount);
 
 /**

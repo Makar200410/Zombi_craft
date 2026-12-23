@@ -32,6 +32,7 @@ import { OwnVillage } from './ownVillage.js';
 
 import { browserRelay } from './browserPeer.js';
 import { hostBridge, joinEndpoint, LAN_PORT, openSocket } from './transport.js';
+import { syncClanCouncilDay } from './snapState.js';
 
 export { LAN_PORT };
 const unavailable = {
@@ -461,6 +462,7 @@ export class Net {
           else if (d.act === 'peace' && r) say(R.propose('P', r.i, 'peace'));
           else if (d.act === 'unally' && r) R.breakPact(r.i, 'P');
           else if (d.act === 'support' && r) R.supportAlly(r);
+          else if (d.act === 'council') R?.callClanCouncil();
           else if (d.act === 'buy' && r) R.offerPeace(r);
           else if (d.act === 'answer') R?.answer(d.id | 0, !!d.yes, 'host');
           break;
@@ -486,7 +488,7 @@ export class Net {
     this._pvFigures();
     const st = g.state;
     this._resT = (this._resT || 0) + 1;
-    const base = { t: 'snap', tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type };
+    const base = { t: 'snap', tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0 };
     if (this._resT % 5 === 0) base.res = st.resources;
     // everybody: host + joined players
     const heroes = [];
@@ -770,6 +772,7 @@ export class Net {
     st.day = m.day;
     const own = this.siegeRole === 'hero';          // a ruler of another town keeps their own age and treasury
     if (own) st.age = m.age;
+    if (own) syncClanCouncilDay(st, m.clanBoonDay, (...args) => g.bus.emit(...args));
     if (m.res && own) { for (const k in st.resources) st.resources[k] = 0; Object.assign(st.resources, m.res); g.bus.emit('resources:changed', { resources: st.resources }); }
     if (g.waves && !this.ownVillage) g.waves.currentWave = m.wave;
     if (m.weather && g.weather && g.weather.type !== m.weather) g.weather.set(m.weather);
