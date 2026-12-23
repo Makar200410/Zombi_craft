@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { browserInviteLink, browserPeer } from '../net/browserPeer.js';
+import { browserInviteLink, browserInviteShare, browserPeer } from '../net/browserPeer.js';
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
@@ -21,7 +21,15 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       status.textContent = 'Ссылка скопирована. Друг откроет её и сразу увидит приглашение.';
     } catch { status.textContent = 'Не удалось скопировать ссылку. Отправьте код вручную.'; }
   }, 'small') : null;
-  const codes = h('div', output, copy, copyLink);
+  const share = typeof navigator.share === 'function' ? menu.btn(host ? 'Поделиться приглашением' : 'Отправить ответ хозяину', async () => {
+    try {
+      await navigator.share(browserInviteShare(output.value, host));
+      status.textContent = host ? 'Приглашение отправлено. Ждём ответ друга.' : 'Ответ отправлен. Дождитесь подключения хозяина.';
+    } catch (error) {
+      if (error?.name !== 'AbortError') status.textContent = 'Не удалось открыть отправку. Скопируйте код вручную.';
+    }
+  }, 'small') : null;
+  const codes = h('div', output, copy, copyLink, share);
   codes.hidden = true;
   let peer = relay?.pendingPeer;
   if (peer?.readyState === 0 && peer.invitation) {
@@ -50,7 +58,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       const closed = peer.onclose;
       peer.onclose = () => {
         closed?.();
-        if (current === peer) status.textContent = 'Связь закрыта. Создайте новые коды.';
+        if (current === peer) status.textContent = current.closeReason || 'Связь закрыта. Создайте новые коды.';
       };
       peer.onopen = () => {
         if (host && relay.pendingPeer === current) relay.pendingPeer = null;

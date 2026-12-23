@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserInvitation, browserInviteLink, browserPeer, browserRelay, decodeCode } from './browserPeer.js';
+import { browserInvitation, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode } from './browserPeer.js';
 
 test('invitation codes are directional and tolerate chat line wrapping', () => {
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -25,6 +25,44 @@ test('browser invitation links ignore unrelated, malformed and answer fragments'
   assert.equal(browserInvitation('https://example.test/play.html#settings'), '');
   assert.equal(browserInvitation('https://example.test/play.html#join=broken'), '');
   assert.equal(browserInvitation('https://example.test/play.html#join=' + encodeURIComponent(answer)), '');
+});
+
+test('browser invitation sharing gives phones a link for the guest and a labelled answer for the host', () => {
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:1 1 UDP 1 192.168.1.4 5000 typ host\r\n';
+  const offer = 'ZC1-offer-' + btoa(sdp);
+  const answer = 'ZC1-answer-' + btoa(sdp);
+  assert.deepEqual(browserInviteShare(offer, true, 'https://example.test/play.html'), {
+    title: 'Zombi Craft — приглашение в мир',
+    text: 'Откройте ссылку в браузере, чтобы присоединиться к моему миру Zombi Craft.',
+    url: browserInviteLink(offer, 'https://example.test/play.html'),
+  });
+  assert.deepEqual(browserInviteShare(answer, false), {
+    title: 'Zombi Craft — ответ на приглашение',
+    text: 'Ответ для подключения к миру Zombi Craft:\n' + answer,
+  });
+});
+
+test('host peer closes a stalled answer so another invitation can be created', async t => {
+  const original = globalThis.RTCPeerConnection;
+  t.after(() => {
+    if (original) globalThis.RTCPeerConnection = original;
+    else delete globalThis.RTCPeerConnection;
+  });
+  let closed = 0;
+  globalThis.RTCPeerConnection = class {
+    constructor() { this.connectionState = 'new'; }
+    createDataChannel() { return {}; }
+    setRemoteDescription() { return Promise.resolve(); }
+    close() { closed++; this.connectionState = 'closed'; }
+  };
+  const peer = browserPeer({ answerTimeout: 5 });
+  const answerSdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
+  const closedEvent = new Promise(resolve => { peer.onclose = resolve; });
+  await peer.accept('ZC1-answer-' + btoa(answerSdp));
+  await closedEvent;
+  assert.equal(peer.readyState, 3);
+  assert.equal(peer.closeReason, 'Соединение не установилось. Создайте новое приглашение.');
+  assert.equal(closed, 1);
 });
 
 test('ordered channels preserve large worlds and relay several browser guests', t => {

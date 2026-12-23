@@ -34,15 +34,37 @@ export function browserInvitation(url = location.href) {
   }
 }
 
-export function browserPeer() {
+/** Payload for the phone/desktop system share sheet. Codes stay private and are never sent to the site. */
+export function browserInviteShare(code, host, base) {
+  if (host) return {
+    title: 'Zombi Craft — приглашение в мир',
+    text: 'Откройте ссылку в браузере, чтобы присоединиться к моему миру Zombi Craft.',
+    url: browserInviteLink(code, base),
+  };
+  decodeCode(code, 'answer');
+  return {
+    title: 'Zombi Craft — ответ на приглашение',
+    text: 'Ответ для подключения к миру Zombi Craft:\n' + code.replace(/\s/g, ''),
+  };
+}
+
+export function browserPeer({ answerTimeout = 30000, reconnectTimeout = 10000 } = {}) {
   const pc = new RTCPeerConnection();
   const channel = pc.createDataChannel('zc', { negotiated: true, id: 0 });
   let partial = '';
+  let connectionTimer = null;
+  const clearDeadline = () => { clearTimeout(connectionTimer); connectionTimer = null; };
+  const deadline = (ms, reason) => {
+    clearDeadline();
+    connectionTimer = setTimeout(() => socket.close(reason), ms);
+  };
   const socket = {
     readyState: 0,
-    close() {
+    close(reason = '') {
       if (socket.readyState === 3) return;
       socket.readyState = 3;
+      socket.closeReason = reason;
+      clearDeadline();
       pc.close();
       socket.onclose?.();
     },
@@ -72,7 +94,10 @@ export function browserPeer() {
       if (!sdp.includes('a=candidate:')) throw new Error('Нет доступных сетевых адресов. Проверьте Wi-Fi.');
       return 'ZC1-' + type + '-' + btoa(sdp);
     },
-    accept: answer => pc.setRemoteDescription(decodeCode(answer, 'answer')),
+    async accept(answer) {
+      await pc.setRemoteDescription(decodeCode(answer, 'answer'));
+      if (socket.readyState === 0) deadline(answerTimeout, 'Соединение не установилось. Создайте новое приглашение.');
+    },
   };
   channel.onmessage = ({ data }) => {
     if (typeof data !== 'string' || partial.length + data.length > 16 * 1024 * 1024) return socket.close();
@@ -83,10 +108,14 @@ export function browserPeer() {
       socket.onmessage?.({ data: message });
     }
   };
-  channel.onopen = () => { socket.readyState = 1; socket.onopen?.(); };
-  channel.onclose = channel.onerror = socket.close;
+  channel.onopen = () => { clearDeadline(); socket.readyState = 1; socket.onopen?.(); };
+  channel.onclose = channel.onerror = () => socket.close();
   pc.onconnectionstatechange = () => {
-    if (['failed', 'closed'].includes(pc.connectionState)) socket.close();
+    if (pc.connectionState === 'connected') clearDeadline();
+    else if (pc.connectionState === 'disconnected' && socket.readyState === 1)
+      deadline(reconnectTimeout, 'Связь с другом потеряна. Создайте новое приглашение.');
+    else if (pc.connectionState === 'failed') socket.close('Не удалось соединить браузеры. Проверьте, что устройства в одной сети Wi-Fi.');
+    else if (pc.connectionState === 'closed') socket.close();
   };
   return socket;
 }
