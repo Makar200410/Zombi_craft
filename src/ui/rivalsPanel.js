@@ -62,6 +62,7 @@ export class RivalsPanel {
     else if (act === 'ally') say(R.propose('P', town, 'ally'));
     else if (act === 'peace') say(R.propose('P', town, 'peace'));
     else if (act === 'unally') R.breakPact(town, 'P');
+    else if (act === 'support' && r) R.supportAlly(r);
     else if (act === 'buy' && r) R.offerPeace(r);
     else if (act === 'answer') R.answer(extra.id, !!extra.yes, 'host');
     this.render();
@@ -135,9 +136,18 @@ export class RivalsPanel {
       if (m.status === 'war') lines.push('Чтобы захватить: перебейте защитников и постойте у ратуши 8 секунд.');
       const cs = C?.status(r.i); if (cs) lines.push('🐎 ' + cs);
       const btns = [];
+      const inOwnClan = ownClan?.members.includes(r.i);
       if (C?.active && m.status !== 'war' && !this.game.net?.isClient) {        // the town's caravans trade with the host's computer
         const why = C.whyNoTrade(r);
         btns.push(h('button.zc-chipbtn.ui-i' + (why ? '.off' : '.sel'), { title: why || 'Купить и продать товары', onclick: () => { if (why) { this.ui.toast(why, 'bad'); return; } this.trade = r.i; this.ui.click(); this.render(); } }, 'Торговать'));
+      }
+      if (inOwnClan && r.owner === null) {
+        const sent = r.clanSupportDay === this.game.state.day;
+        btns.push(h('button.zc-chipbtn.ui-i' + (sent ? '.off' : '.sel'), {
+          disabled: sent,
+          title: sent ? 'Новые припасы можно отправить завтра' : 'Потратить 30 еды и 20 дерева, чтобы ускорить развитие союзника',
+          onclick: () => this._dip('support', r.i),
+        }, sent ? 'Припасы отправлены' : 'Послать припасы'));
       }
       if (m.status === 'peace') {
         btns.push(h('button.zc-chipbtn.ui-i', { onclick: () => this._dip('ally', r.i) }, 'Предложить союз'));

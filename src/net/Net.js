@@ -460,6 +460,7 @@ export class Net {
           else if (d.act === 'ally' && r) say(R.propose('P', r.i, 'ally'));
           else if (d.act === 'peace' && r) say(R.propose('P', r.i, 'peace'));
           else if (d.act === 'unally' && r) R.breakPact(r.i, 'P');
+          else if (d.act === 'support' && r) R.supportAlly(r);
           else if (d.act === 'buy' && r) R.offerPeace(r);
           else if (d.act === 'answer') R?.answer(d.id | 0, !!d.yes, 'host');
           break;

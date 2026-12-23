@@ -168,3 +168,50 @@ test('warrior doctrine recruits soldiers faster', async () => {
   Rivals.prototype._grow.call(warrior.rivals, warrior.town, 10);
   assert.equal(warrior.town.army, normal.town.army * 1.25);
 });
+
+function clanSupportWorld({ allied = true, resources = { food: 30, wood: 20 }, day = 4 } = {}) {
+  const messages = [];
+  const state = {
+    day,
+    resources: { ...resources },
+    spend(cost) {
+      if (Object.entries(cost).some(([key, amount]) => (this.resources[key] || 0) < amount)) return false;
+      for (const [key, amount] of Object.entries(cost)) this.resources[key] -= amount;
+      return true;
+    },
+  };
+  const town = { i: 0, name: 'Берёзовка', wealth: 25, owner: null, commander: null, pvData: null };
+  const rivals = Object.assign(Object.create(null), {
+    game: { state, bus: { emit(type, data) { if (type === 'toast') messages.push(data); } } },
+    clans: () => allied ? [{ player: true, members: ['P', town.i] }] : [{ player: true, members: ['P'] }, { player: false, members: [town.i] }],
+  });
+  return { rivals, town, state, messages };
+}
+
+test('the shared village can support an AI ally once per day', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const { rivals, town, state, messages } = clanSupportWorld();
+  assert.equal(Rivals.prototype.supportAlly.call(rivals, town), true);
+  assert.deepEqual(state.resources, { food: 0, wood: 0 });
+  assert.equal(town.wealth, 100);
+  assert.equal(town.clanSupportDay, 4);
+  assert.match(messages.at(-1).text, /Берёзовка.*\+75/);
+  assert.equal(Rivals.prototype.supportAlly.call(rivals, town), false);
+  assert.equal(town.wealth, 100);
+});
+
+test('clan support rejects enemies, shortages and player-run towns', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const enemy = clanSupportWorld({ allied: false });
+  assert.equal(Rivals.prototype.supportAlly.call(enemy.rivals, enemy.town), false);
+  const poor = clanSupportWorld({ resources: { food: 29, wood: 20 } });
+  assert.equal(Rivals.prototype.supportAlly.call(poor.rivals, poor.town), false);
+  const playerTown = clanSupportWorld();
+  playerTown.town.commander = 7;
+  assert.equal(Rivals.prototype.supportAlly.call(playerTown.rivals, playerTown.town), false);
+  assert.deepEqual(playerTown.state.resources, { food: 30, wood: 20 });
+  const vassal = clanSupportWorld();
+  vassal.town.owner = 'player';
+  assert.equal(Rivals.prototype.supportAlly.call(vassal.rivals, vassal.town), false);
+  assert.deepEqual(vassal.state.resources, { food: 30, wood: 20 });
+});

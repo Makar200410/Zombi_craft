@@ -766,6 +766,33 @@ export class Rivals {
       });
     }
   }
+  /** Spend the shared village stockpile to accelerate an allied AI town once per day. */
+  supportAlly(r) {
+    const g = this.game, st = g.state;
+    const ownClan = this.clans().find(clan => clan.player);
+    if (!r || !ownClan?.members.includes(r.i)) {
+      g.bus.emit('toast', { text: 'Посылать припасы можно только деревне своего клана', kind: 'bad' });
+      return false;
+    }
+    if (r.owner !== null || r.commander != null || r.pvData) {
+      g.bus.emit('toast', { text: 'Припасы можно отправить только самостоятельной союзной деревне ИИ', kind: 'warn' });
+      return false;
+    }
+    if (r.clanSupportDay === st.day) {
+      g.bus.emit('toast', { text: `Сегодня «${r.name}» уже получила припасы`, kind: 'warn' });
+      return false;
+    }
+    const cost = { food: 30, wood: 20 };
+    if (!st.spend(cost)) {
+      g.bus.emit('toast', { text: 'Для помощи союзнику нужно 30 еды и 20 дерева', kind: 'bad' });
+      return false;
+    }
+    r.wealth = Math.max(0, Number(r.wealth) || 0) + 75;
+    r.clanSupportDay = st.day;
+    g.bus.emit('toast', { text: `Припасы доставлены в «${r.name}»: развитие +75`, kind: 'good', share: true });
+    g.bus.emit('rivals:changed', { i: r.i });
+    return true;
+  }
   _tribute() {
     if (this.game.net?.isClient) return;
     this._clanAid();
