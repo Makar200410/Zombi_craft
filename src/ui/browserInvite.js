@@ -3,6 +3,7 @@ import { browserInviteLink, browserInviteShare, browserPeer } from '../net/brows
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
+  let inviteRole = 'hero';
   const input = h('textarea.zc-input', { rows: 2, placeholder: host ? 'Ответ друга' : 'Приглашение хозяина', value: host ? '' : initialOffer });
   const output = h('textarea.zc-input', { rows: 2, readOnly: true, 'aria-label': host ? 'Приглашение' : 'Ответ' });
   for (const field of [input, output]) {
@@ -17,13 +18,15 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   }, 'small');
   const copyLink = host ? menu.btn('Скопировать ссылку для друга', async () => {
     try {
-      await navigator.clipboard.writeText(browserInviteLink(output.value));
-      status.textContent = 'Ссылка скопирована. Друг откроет её и сразу увидит приглашение.';
+      await navigator.clipboard.writeText(browserInviteLink(output.value, location.href, inviteRole));
+      status.textContent = inviteRole === 'rival'
+        ? 'Ссылка скопирована. Друг выберет свободную деревню.'
+        : 'Ссылка скопирована. Друг присоединится к вашей деревне.';
     } catch { status.textContent = 'Не удалось скопировать ссылку. Отправьте код вручную.'; }
   }, 'small') : null;
   const share = typeof navigator.share === 'function' ? menu.btn(host ? 'Поделиться приглашением' : 'Отправить ответ хозяину', async () => {
     try {
-      await navigator.share(browserInviteShare(output.value, host));
+      await navigator.share(browserInviteShare(output.value, host, location.href, inviteRole));
       status.textContent = host ? 'Приглашение отправлено. Ждём ответ друга.' : 'Ответ отправлен. Дождитесь подключения хозяина.';
     } catch (error) {
       if (error?.name !== 'AbortError') status.textContent = 'Не удалось открыть отправку. Скопируйте код вручную.';
@@ -77,6 +80,19 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     } finally { creating = false; create.disabled = false; }
   };
   const create = menu.btn(host ? 'Создать приглашение' : 'Получить новый ответ', createCode, 'small');
+  const roleChoice = host ? h('div.zc-cats',
+    h('button.zc-chipbtn.ui-i.sel', { onclick: (event) => {
+      menu.click();
+      inviteRole = 'hero';
+      for (const button of event.currentTarget.parentNode.children) button.classList.toggle('sel', button === event.currentTarget);
+      status.textContent = 'Друг будет управлять вашей деревней вместе с вами.';
+    } }, 'Вместе в одной деревне'),
+    h('button.zc-chipbtn.ui-i', { onclick: (event) => {
+      menu.click();
+      inviteRole = 'rival';
+      for (const button of event.currentTarget.parentNode.children) button.classList.toggle('sel', button === event.currentTarget);
+      status.textContent = 'После ответа друг выберет свободную деревню мира.';
+    } }, 'Другу своя деревня')) : null;
   const acceptAnswer = async () => {
     if (!peer || peer.readyState !== 0) {
       status.textContent = peer?.readyState === 1 ? 'Друг уже подключён.' : 'Сначала создайте приглашение.';
@@ -104,5 +120,5 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     h('div.zc-note', host
       ? '1. Создайте ссылку и отправьте другу. 2. Вставьте его ответ. Держите вкладку открытой.'
       : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
-    ...(host ? [create, codes, status, input, paste, accept] : [input, create, status, codes]));
+    ...(host ? [roleChoice, create, codes, status, input, paste, accept] : [input, create, status, codes]));
 }

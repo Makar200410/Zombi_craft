@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserInvitation, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode } from './browserPeer.js';
+import { browserInvitation, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode } from './browserPeer.js';
 
 test('invitation codes are directional and tolerate chat line wrapping', () => {
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -15,8 +15,13 @@ test('browser invitation links keep the private offer in the fragment and drop u
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:1 1 UDP 1 192.168.1.4 5000 typ host\r\n';
   const offer = 'ZC1-offer-' + btoa(sdp);
   const link = browserInviteLink(offer, 'https://makar200410.github.io/Zombi_craft/play.html?autostart=1#old');
-  assert.equal(link, 'https://makar200410.github.io/Zombi_craft/play.html#join=' + encodeURIComponent(offer));
+  assert.equal(link, 'https://makar200410.github.io/Zombi_craft/play.html#join=' + encodeURIComponent(offer) + '&role=hero');
   assert.equal(browserInvitation(link), offer);
+  assert.equal(browserInvitationRole(link), 'hero');
+
+  const rivalLink = browserInviteLink(offer, 'https://makar200410.github.io/Zombi_craft/play.html', 'rival');
+  assert.equal(browserInvitation(rivalLink), offer);
+  assert.equal(browserInvitationRole(rivalLink), 'rival');
 });
 
 test('browser invitation links ignore unrelated, malformed and answer fragments', () => {
@@ -25,6 +30,7 @@ test('browser invitation links ignore unrelated, malformed and answer fragments'
   assert.equal(browserInvitation('https://example.test/play.html#settings'), '');
   assert.equal(browserInvitation('https://example.test/play.html#join=broken'), '');
   assert.equal(browserInvitation('https://example.test/play.html#join=' + encodeURIComponent(answer)), '');
+  assert.equal(browserInvitationRole('https://example.test/play.html#join=broken&role=rival'), '');
 });
 
 test('browser invitation sharing gives phones a link for the guest and a labelled answer for the host', () => {
@@ -33,8 +39,13 @@ test('browser invitation sharing gives phones a link for the guest and a labelle
   const answer = 'ZC1-answer-' + btoa(sdp);
   assert.deepEqual(browserInviteShare(offer, true, 'https://example.test/play.html'), {
     title: 'Zombi Craft — приглашение в мир',
-    text: 'Откройте ссылку в браузере, чтобы присоединиться к моему миру Zombi Craft.',
+    text: 'Откройте ссылку, чтобы вместе управлять моей деревней в Zombi Craft.',
     url: browserInviteLink(offer, 'https://example.test/play.html'),
+  });
+  assert.deepEqual(browserInviteShare(offer, true, 'https://example.test/play.html', 'rival'), {
+    title: 'Zombi Craft — приглашение в мир',
+    text: 'Откройте ссылку и выберите собственную деревню в моём мире Zombi Craft.',
+    url: browserInviteLink(offer, 'https://example.test/play.html', 'rival'),
   });
   assert.deepEqual(browserInviteShare(answer, false), {
     title: 'Zombi Craft — ответ на приглашение',

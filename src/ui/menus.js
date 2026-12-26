@@ -6,7 +6,7 @@ import { AGES } from '../systems/ages.js';
 import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
 import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
-import { browserInvitation } from '../net/browserPeer.js';
+import { browserInvitation, browserInvitationRole } from '../net/browserPeer.js';
 
 const agoText = (t) => { const m = Math.round((Date.now() - (t || 0)) / 60000); if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; const hh = Math.round(m / 60); if (hh < 24) return hh + ' ч назад'; const d = Math.round(hh / 24); return d + ' дн назад'; };
 
@@ -156,6 +156,7 @@ export class Menus {
   }
   /** Join a friend or open one of your own worlds for LAN play. */
   _net(c) {
+    const invitation = browserInvitation(location.href);
     c.append(h('h2.zc-h', 'Сетевая игра'));
     let addr = '', name = '';
     try { addr = localStorage.getItem('zc_net_addr') || ''; name = localStorage.getItem('zc_net_name') || ''; } catch (e) { /* ignore */ }
@@ -184,7 +185,7 @@ export class Menus {
     };
     // the side to play: a hero of the host's village, or against it (siege mode)
     let role = 'hero', joining = false;
-    try { role = localStorage.getItem('zc_net_role') || 'hero'; } catch (e) { /* ignore */ }
+    try { role = browserInvitationRole(location.href) || localStorage.getItem('zc_net_role') || 'hero'; } catch (e) { /* ignore */ }
     const SIDES = [['hero', 'Деревня хозяина', 'Правите деревней вместе с хозяином: общие здания, жители и исследования'], ['rival', 'Своя деревня', 'Выбираете одну из деревень мира и правите ею сами: стройка, ратуша, исследования, эпохи, войско, войны и союзы с другими игроками. Ночью мёртвые идут и на вас'], ['horde', 'Повелитель нежити', 'Поднимаете мёртвых и штурмуете деревню хозяина']];
     const roleHint = h('div.zc-note');
     const roleRow = h('div.zc-cats');
@@ -237,7 +238,7 @@ export class Menus {
       h('div.zc-field', h('span.zc-field-lbl', 'За кого играть'), roleRow, roleHint),
       err,
       h('div.zc-row.end', this.btn('Назад', () => this.page('home'), 'ghost'), this.btn('Подключиться', () => go(), 'primary', glyph('play'))),
-      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go, browserInvitation(location.href)) : null);
+      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go, invitation) : null);
     for (const input of [addrIn, nameIn]) input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') { event.preventDefault(); go(); }
     });

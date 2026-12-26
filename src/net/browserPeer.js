@@ -13,12 +13,16 @@ export function decodeCode(code, type) {
 }
 
 /** A private invitation URL: the offer stays after # and is never sent to the web server. */
-export function browserInviteLink(code, base = location.href) {
+export function browserInviteLink(code, base = location.href, role = 'hero') {
   const { sdp } = decodeCode(code, 'offer');
   const offer = 'ZC1-offer-' + btoa(sdp);
   const url = new URL(base);
   url.search = '';
-  url.hash = 'join=' + encodeURIComponent(offer);
+  const params = new URLSearchParams({ join: offer });
+  // Invitations default to the simplest first game. Rival links deliberately lead the guest
+  // through choosing a free village; unsupported values can never revive the horde role.
+  params.set('role', role === 'rival' ? 'rival' : 'hero');
+  url.hash = params.toString();
   return url.href;
 }
 
@@ -34,12 +38,24 @@ export function browserInvitation(url = location.href) {
   }
 }
 
+/** Preferred side embedded by the host. Empty means this is not a valid browser invitation. */
+export function browserInvitationRole(url = location.href) {
+  if (!browserInvitation(url)) return '';
+  try {
+    return new URLSearchParams(new URL(url).hash.slice(1)).get('role') === 'rival' ? 'rival' : 'hero';
+  } catch {
+    return '';
+  }
+}
+
 /** Payload for the phone/desktop system share sheet. Codes stay private and are never sent to the site. */
-export function browserInviteShare(code, host, base) {
+export function browserInviteShare(code, host, base, role = 'hero') {
   if (host) return {
     title: 'Zombi Craft — приглашение в мир',
-    text: 'Откройте ссылку в браузере, чтобы присоединиться к моему миру Zombi Craft.',
-    url: browserInviteLink(code, base),
+    text: role === 'rival'
+      ? 'Откройте ссылку и выберите собственную деревню в моём мире Zombi Craft.'
+      : 'Откройте ссылку, чтобы вместе управлять моей деревней в Zombi Craft.',
+    url: browserInviteLink(code, base, role),
   };
   decodeCode(code, 'answer');
   return {
