@@ -26,6 +26,60 @@ export function browserInviteLink(code, base = location.href, role = 'hero') {
   return url.href;
 }
 
+/** Short, non-secret identifier used to reject an answer made for an older invitation. */
+export function browserInvitationId(code) {
+  const { sdp } = decodeCode(code, 'offer');
+  let hash = 2166136261;
+  for (let i = 0; i < sdp.length; i++) {
+    hash ^= sdp.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/** A return URL which the host can open while keeping the original game tab alive. */
+export function browserAnswerLink(code, base = location.href) {
+  const { sdp } = decodeCode(code, 'answer');
+  const offer = browserInvitation(base);
+  if (!offer) throw new Error('Ответ можно вернуть ссылкой только после входа по приглашению хозяина.');
+  const answer = 'ZC1-answer-' + btoa(sdp);
+  const url = new URL(base);
+  url.search = '';
+  url.hash = new URLSearchParams({ answer, invite: browserInvitationId(offer) }).toString();
+  return url.href;
+}
+
+/** Validated answer and the invitation it belongs to, or null for an ordinary URL. */
+export function browserAnswer(url = location.href) {
+  try {
+    const params = new URLSearchParams(new URL(url).hash.slice(1));
+    const code = params.get('answer');
+    const invite = params.get('invite');
+    if (!code || !invite || !/^[a-z0-9]+$/i.test(invite)) return null;
+    const { sdp } = decodeCode(code, 'answer');
+    return { code: 'ZC1-answer-' + btoa(sdp), invite };
+  } catch {
+    return null;
+  }
+}
+
+export const BROWSER_ANSWER_CHANNEL = 'zc-browser-answer-v1';
+export const BROWSER_ANSWER_STORAGE = 'zc_browser_answer_v1';
+
+/** Send an answer from a short-lived return tab to the still-open host tab. */
+export function publishBrowserAnswer(url = location.href, scope = globalThis) {
+  const reply = browserAnswer(url);
+  if (!reply) return null;
+  const message = { ...reply, at: Date.now() };
+  try {
+    const channel = new scope.BroadcastChannel(BROWSER_ANSWER_CHANNEL);
+    channel.postMessage(message);
+    channel.close();
+  } catch { /* storage below also wakes another tab */ }
+  try { scope.localStorage.setItem(BROWSER_ANSWER_STORAGE, JSON.stringify(message)); } catch { /* private mode */ }
+  return reply;
+}
+
 /** Return a validated browser offer embedded in an invitation URL, or an empty string. */
 export function browserInvitation(url = location.href) {
   try {
@@ -58,6 +112,11 @@ export function browserInviteShare(code, host, base, role = 'hero') {
     url: browserInviteLink(code, base, role),
   };
   decodeCode(code, 'answer');
+  if (browserInvitation(base)) return {
+    title: 'Zombi Craft — ответ на приглашение',
+    text: 'Откройте ссылку на устройстве хозяина — игра примет ответ автоматически.',
+    url: browserAnswerLink(code, base),
+  };
   return {
     title: 'Zombi Craft — ответ на приглашение',
     text: 'Ответ для подключения к миру Zombi Craft:\n' + code.replace(/\s/g, ''),

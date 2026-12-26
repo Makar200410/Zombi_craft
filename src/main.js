@@ -1,6 +1,6 @@
 import { goal } from './site/analytics.js';
 import { Game } from './core/Game.js';
-import { browserInvitation } from './net/browserPeer.js';
+import { browserInvitation, publishBrowserAnswer } from './net/browserPeer.js';
 
 // All procedural art / UI icons are small 2D canvases that get read back (toDataURL, getImageData).
 // GPU-backed canvases make every read-back a synchronous GPU round-trip (100+ ms each on phones),
@@ -19,6 +19,14 @@ const label = document.getElementById('loader-label');
 const progress = (p, text) => { if (bar) bar.style.width = Math.round(p * 100) + '%'; if (label && text) label.textContent = text; };
 
 async function main() {
+  const returnedAnswer = publishBrowserAnswer(location.href);
+  if (returnedAnswer) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch { /* keep the private fragment */ }
+    document.title = 'Ответ отправлен — Zombi Craft';
+    if (bar) bar.style.width = '100%';
+    if (label) label.textContent = 'Ответ передан хозяину. Вернитесь в окно игры и не закрывайте вкладку друга.';
+    return;
+  }
   const game = new Game();
   window.game = game;   // handy for debugging from the console
   game.bus.once('game:begin', () => goal('game_started'));

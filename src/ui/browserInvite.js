@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { browserInviteLink, browserInviteShare, browserPeer } from '../net/browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer } from '../net/browserPeer.js';
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
@@ -25,6 +25,12 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
         : 'Ссылка скопирована. Друг присоединится к вашей деревне.';
     } catch { status.textContent = 'Не удалось скопировать ссылку. Отправьте код вручную.'; }
   }, 'small') : null;
+  const copyAnswerLink = linkedGuest ? menu.btn('Скопировать ссылку-ответ', async () => {
+    try {
+      await navigator.clipboard.writeText(browserAnswerLink(output.value, location.href));
+      status.textContent = 'Ссылка готова. Отправьте её хозяину — он просто откроет её.';
+    } catch { status.textContent = 'Не удалось скопировать ссылку. Отправьте код ответа вручную.'; }
+  }, 'small') : null;
   const share = typeof navigator.share === 'function' ? menu.btn(host ? 'Поделиться приглашением' : 'Отправить ответ хозяину', async () => {
     try {
       await navigator.share(browserInviteShare(output.value, host, location.href, inviteRole));
@@ -33,9 +39,10 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       if (error?.name !== 'AbortError') status.textContent = 'Не удалось открыть отправку. Скопируйте код вручную.';
     }
   }, 'small') : null;
-  const codes = h('div', output, copy, copyLink, share);
+  const codes = h('div', output, copy, copyLink, copyAnswerLink, share);
   codes.hidden = true;
   let peer = relay?.pendingPeer;
+  let disposeAnswerInbox = null;
   if (peer?.readyState === 0 && peer.invitation) {
     output.value = peer.invitation;
     codes.hidden = false;
@@ -65,6 +72,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
         if (current === peer) status.textContent = current.closeReason || 'Связь закрыта. Создайте новые коды.';
       };
       peer.onopen = () => {
+        disposeAnswerInbox?.();
         if (host && relay.pendingPeer === current) relay.pendingPeer = null;
         status.textContent = host
           ? 'Друг подключён. Можно создать приглашение для следующего игрока.'
@@ -121,15 +129,51 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       input.focus();
     }
   }, 'small') : null;
+  const box = h('div.zc-net-box',
+    h('b', 'Два браузера в одной сети Wi-Fi'),
+    h('div.zc-note', host
+      ? '1. Создайте ссылку и отправьте другу. 2. Откройте его ссылку-ответ — игра подключит друга сама. Держите вкладку открытой.'
+      : linkedGuest
+        ? 'Игра сама готовит ответ. Отправьте хозяину ссылку-ответ и держите вкладку открытой до подключения.'
+        : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
+    ...(host ? [roleChoice, create, codes, status, input, paste, accept] : [input, create, status, codes]));
+
+  if (host) {
+    let channel = null;
+    const receive = async (message) => {
+      if (!box.isConnected || !message || Date.now() - Number(message.at) > 10 * 60 * 1000) return;
+      if (!peer?.invitation || peer.readyState !== 0) return;
+      try {
+        if (message.invite !== browserInvitationId(peer.invitation)) return;
+        input.value = message.code;
+        status.textContent = 'Ответ получен по ссылке. Соединяемся…';
+        await acceptAnswer();
+        try { localStorage.removeItem(BROWSER_ANSWER_STORAGE); } catch { /* private mode */ }
+      } catch { /* a malformed or stale answer is ignored */ }
+    };
+    const onStorage = (event) => {
+      if (event.key !== BROWSER_ANSWER_STORAGE || !event.newValue) return;
+      try { receive(JSON.parse(event.newValue)); } catch { /* malformed value */ }
+    };
+    try {
+      channel = new BroadcastChannel(BROWSER_ANSWER_CHANNEL);
+      channel.onmessage = ({ data }) => receive(data);
+    } catch { /* storage events still work */ }
+    addEventListener('storage', onStorage);
+    disposeAnswerInbox = () => {
+      channel?.close();
+      removeEventListener('storage', onStorage);
+      disposeAnswerInbox = null;
+    };
+    queueMicrotask(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(BROWSER_ANSWER_STORAGE) || 'null');
+        if (saved) receive(saved);
+      } catch { /* private mode or malformed value */ }
+    });
+  }
   // An invitation link already contains the offer. Producing the answer does not need another click;
   // the guest only has to copy it back to the host.
   if (!host && initialOffer) queueMicrotask(() => { if (input.isConnected) createCode(); });
-  return h('div.zc-net-box',
-    h('b', 'Два браузера в одной сети Wi-Fi'),
-    h('div.zc-note', host
-      ? '1. Создайте ссылку и отправьте другу. 2. Вставьте его ответ. Держите вкладку открытой.'
-      : linkedGuest
-        ? 'Игра сама готовит ответ. Отправьте его хозяину и держите вкладку открытой до подключения.'
-        : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
-    ...(host ? [roleChoice, create, codes, status, input, paste, accept] : [input, create, status, codes]));
+  return box;
 }
