@@ -228,6 +228,24 @@ export class Menus {
           h('span', h('b', `«${t.name}»`), h('small', ` — ${t.age} · жителей ${t.pop} · войско ${t.army} · ${t.dist} блоков от хозяина${t.taken ? ` · правит ${t.taken}` : t.free ? '' : ' · под чужой властью'}`)))),
         h('div.zc-row.end', this.btn('Назад', () => this.page('net'), 'ghost')));
     };
+    if (invitation) {
+      const invitedSide = SIDES.find(([id]) => id === role) || SIDES[0];
+      const dismissInvitation = () => {
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+        this.page('net');
+      };
+      c.append(
+        h('p.zc-note', role === 'rival'
+          ? 'Друг приглашает вас выбрать собственную деревню в его мире.'
+          : 'Друг приглашает вас вместе управлять его деревней.'),
+        h('label.zc-field', h('span.zc-field-lbl', 'Ваше имя'), nameIn),
+        h('div.zc-field',
+          h('span.zc-field-lbl', 'Ваша роль в этой партии'),
+          h('div.zc-rv-town', h('b', invitedSide[1]), h('div.zc-note', invitedSide[2]))),
+        browserInvite(this, null, go, invitation),
+        h('div.zc-row.end', this.btn('Другой способ подключения', dismissInvitation, 'ghost')));
+      return;
+    }
     c.append(
       h('p.zc-note', 'Подключите устройства к одной сети Wi-Fi или точке доступа. В браузере обменяйтесь кодами ниже. Для игры через LAN-сервер используйте адрес мира.'),
       (hostBridge()?.startLan || window.RTCPeerConnection) ? this.btn('Открыть свой мир', () => this.page('net-host'), 'big', glyph('flag')) : null,

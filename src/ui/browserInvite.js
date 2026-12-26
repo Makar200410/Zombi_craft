@@ -3,6 +3,7 @@ import { browserInviteLink, browserInviteShare, browserPeer } from '../net/brows
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
+  const linkedGuest = !host && !!initialOffer;
   let inviteRole = 'hero';
   const input = h('textarea.zc-input', { rows: 2, placeholder: host ? 'Ответ друга' : 'Приглашение хозяина', value: host ? '' : initialOffer });
   const output = h('textarea.zc-input', { rows: 2, readOnly: true, 'aria-label': host ? 'Приглашение' : 'Ответ' });
@@ -73,13 +74,21 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       output.value = await peer.code(host ? undefined : input.value);
       if (host) peer.invitation = output.value;
       codes.hidden = false;
-      status.textContent = host ? 'Отправьте код другу и вставьте его ответ ниже.' : 'Верните этот код хозяину и дождитесь подключения.';
+      status.textContent = host
+        ? 'Отправьте код другу и вставьте его ответ ниже.'
+        : linkedGuest
+          ? 'Ответ готов. Отправьте его хозяину и не закрывайте эту вкладку.'
+          : 'Верните этот код хозяину и дождитесь подключения.';
     } catch (error) {
       if (created && peer?.readyState === 0) peer.close();
       status.textContent = error.message;
     } finally { creating = false; create.disabled = false; }
   };
   const create = menu.btn(host ? 'Создать приглашение' : 'Получить новый ответ', createCode, 'small');
+  if (linkedGuest) {
+    input.hidden = true;
+    create.hidden = true;
+  }
   const roleChoice = host ? h('div.zc-cats',
     h('button.zc-chipbtn.ui-i.sel', { onclick: (event) => {
       menu.click();
@@ -119,6 +128,8 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     h('b', 'Два браузера в одной сети Wi-Fi'),
     h('div.zc-note', host
       ? '1. Создайте ссылку и отправьте другу. 2. Вставьте его ответ. Держите вкладку открытой.'
-      : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
+      : linkedGuest
+        ? 'Игра сама готовит ответ. Отправьте его хозяину и держите вкладку открытой до подключения.'
+        : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
     ...(host ? [roleChoice, create, codes, status, input, paste, accept] : [input, create, status, codes]));
 }
