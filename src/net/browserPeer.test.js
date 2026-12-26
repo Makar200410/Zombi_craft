@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserInvitation, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode } from './browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswer, browserAnswerLink, browserInvitation, browserInvitationId, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode, publishBrowserAnswer } from './browserPeer.js';
 
 test('invitation codes are directional and tolerate chat line wrapping', () => {
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -47,10 +47,49 @@ test('browser invitation sharing gives phones a link for the guest and a labelle
     text: 'Откройте ссылку и выберите собственную деревню в моём мире Zombi Craft.',
     url: browserInviteLink(offer, 'https://example.test/play.html', 'rival'),
   });
-  assert.deepEqual(browserInviteShare(answer, false), {
+  const invitation = browserInviteLink(offer, 'https://example.test/play.html');
+  assert.deepEqual(browserInviteShare(answer, false, invitation), {
     title: 'Zombi Craft — ответ на приглашение',
-    text: 'Ответ для подключения к миру Zombi Craft:\n' + answer,
+    text: 'Откройте ссылку на устройстве хозяина — игра примет ответ автоматически.',
+    url: browserAnswerLink(answer, invitation),
   });
+});
+
+test('answer links identify the invitation and keep the private answer in the fragment', () => {
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:1 1 UDP 1 192.168.1.4 5000 typ host\r\n';
+  const offer = 'ZC1-offer-' + btoa(sdp);
+  const answer = 'ZC1-answer-' + btoa(sdp.replace('192.168.1.4', '192.168.1.8'));
+  const invitation = browserInviteLink(offer, 'https://example.test/play.html?old=1');
+  const link = browserAnswerLink(answer, invitation);
+
+  assert.equal(link.startsWith('https://example.test/play.html#answer='), true);
+  assert.deepEqual(browserAnswer(link), { code: answer, invite: browserInvitationId(offer) });
+  assert.equal(browserAnswer('https://example.test/play.html#answer=broken&invite=nope'), null);
+  assert.throws(() => browserAnswerLink(answer, 'https://example.test/play.html'));
+});
+
+test('an answer return tab wakes the host through both browser tab channels', () => {
+  const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=candidate:1 1 UDP 1 192.168.1.4 5000 typ host\r\n';
+  const offer = 'ZC1-offer-' + btoa(sdp);
+  const answer = 'ZC1-answer-' + btoa(sdp.replace('192.168.1.4', '192.168.1.8'));
+  const link = browserAnswerLink(answer, browserInviteLink(offer, 'https://example.test/play.html'));
+  const sent = [];
+  const stored = [];
+  class Channel {
+    constructor(name) { assert.equal(name, BROWSER_ANSWER_CHANNEL); }
+    postMessage(message) { sent.push(message); }
+    close() { this.closed = true; }
+  }
+  const reply = publishBrowserAnswer(link, {
+    BroadcastChannel: Channel,
+    localStorage: { setItem: (key, value) => stored.push([key, JSON.parse(value)]) },
+  });
+
+  assert.deepEqual(reply, { code: answer, invite: browserInvitationId(offer) });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].code, answer);
+  assert.equal(stored[0][0], BROWSER_ANSWER_STORAGE);
+  assert.equal(stored[0][1].invite, browserInvitationId(offer));
 });
 
 test('host peer closes a stalled answer so another invitation can be created', async t => {
