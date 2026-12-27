@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Siege } from './siege.js';
+import { applyInvitedAlliance, Siege } from './siege.js';
 import { clanDoctrine } from '../systems/clans.js';
 
 function rulerSiege(doctrine) {
@@ -30,4 +30,15 @@ test('ruler income and clan briefing include the active doctrine', () => {
     bonus: 'Богатство деревень растёт на 20% быстрее.',
     goal: { text: 'Общая цель', progress: 42 },
   });
+});
+
+test('an allied-village invitation creates a clan only after a rival town is assigned', () => {
+  const alliances = [];
+  const rivals = { makeAlliance: (...sides) => alliances.push(sides) };
+
+  assert.equal(applyInvitedAlliance(rivals, { role: 'rival', town: 2 }, 'ally'), true);
+  assert.deepEqual(alliances, [['P', 2]]);
+  assert.equal(applyInvitedAlliance(rivals, { role: 'rival', town: 3 }, 'neutral'), false);
+  assert.equal(applyInvitedAlliance(rivals, { role: 'hero' }, 'ally'), false);
+  assert.deepEqual(alliances, [['P', 2]]);
 });

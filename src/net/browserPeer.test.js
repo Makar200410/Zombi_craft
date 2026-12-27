@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswer, browserAnswerLink, browserInvitation, browserInvitationId, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode, publishBrowserAnswer } from './browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswer, browserAnswerLink, browserInvitation, browserInvitationId, browserInvitationRelation, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode, publishBrowserAnswer } from './browserPeer.js';
 
 test('invitation codes are directional and tolerate chat line wrapping', () => {
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -18,10 +18,17 @@ test('browser invitation links keep the private offer in the fragment and drop u
   assert.equal(link, 'https://makar200410.github.io/Zombi_craft/play.html#join=' + encodeURIComponent(offer) + '&role=hero');
   assert.equal(browserInvitation(link), offer);
   assert.equal(browserInvitationRole(link), 'hero');
+  assert.equal(browserInvitationRelation(link), 'neutral');
 
   const rivalLink = browserInviteLink(offer, 'https://makar200410.github.io/Zombi_craft/play.html', 'rival');
   assert.equal(browserInvitation(rivalLink), offer);
   assert.equal(browserInvitationRole(rivalLink), 'rival');
+  assert.equal(browserInvitationRelation(rivalLink), 'neutral');
+
+  const allyLink = browserInviteLink(offer, 'https://makar200410.github.io/Zombi_craft/play.html', 'ally');
+  assert.equal(browserInvitation(allyLink), offer);
+  assert.equal(browserInvitationRole(allyLink), 'rival');
+  assert.equal(browserInvitationRelation(allyLink), 'ally');
 });
 
 test('browser invitation links ignore unrelated, malformed and answer fragments', () => {
@@ -31,6 +38,7 @@ test('browser invitation links ignore unrelated, malformed and answer fragments'
   assert.equal(browserInvitation('https://example.test/play.html#join=broken'), '');
   assert.equal(browserInvitation('https://example.test/play.html#join=' + encodeURIComponent(answer)), '');
   assert.equal(browserInvitationRole('https://example.test/play.html#join=broken&role=rival'), '');
+  assert.equal(browserInvitationRelation('https://example.test/play.html#join=broken&role=rival&relation=ally'), '');
 });
 
 test('browser invitation sharing gives phones a link for the guest and a labelled answer for the host', () => {
@@ -46,6 +54,11 @@ test('browser invitation sharing gives phones a link for the guest and a labelle
     title: 'Zombi Craft — приглашение в мир',
     text: 'Откройте ссылку и выберите собственную деревню в моём мире Zombi Craft.',
     url: browserInviteLink(offer, 'https://example.test/play.html', 'rival'),
+  });
+  assert.deepEqual(browserInviteShare(offer, true, 'https://example.test/play.html', 'ally'), {
+    title: 'Zombi Craft — приглашение в мир',
+    text: 'Откройте ссылку и возглавьте союзную деревню в моём мире Zombi Craft.',
+    url: browserInviteLink(offer, 'https://example.test/play.html', 'ally'),
   });
   const invitation = browserInviteLink(offer, 'https://example.test/play.html');
   assert.deepEqual(browserInviteShare(answer, false, invitation), {
@@ -136,7 +149,8 @@ test('ordered channels preserve large worlds and relay several browser guests', 
   };
   const host = browserRelay(), messages = [], firstReplies = [], secondReplies = [];
   host.onmessage = event => messages.push(JSON.parse(event.data));
-  const firstHost = host.invite(), firstGuest = browserPeer();
+  const firstHost = host.invite('ally'), firstGuest = browserPeer();
+  assert.equal(firstHost.inviteMode, 'ally');
   firstGuest.onmessage = event => firstReplies.push(event.data);
   assert.throws(() => host.invite(), /текущее приглашение/);
   channels.forEach(channel => channel.onopen());

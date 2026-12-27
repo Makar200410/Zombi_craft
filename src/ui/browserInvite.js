@@ -11,7 +11,10 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     field.onkeydown = e => e.stopPropagation();
     field.spellcheck = false;
   }
+  let peer = relay?.pendingPeer;
+  if (peer?.inviteMode) inviteRole = peer.inviteMode;
   const status = h('div.zc-note', { role: 'status' });
+  const activeInviteMode = () => host && peer?.readyState === 0 ? peer.inviteMode : inviteRole;
   const copy = menu.btn(host ? 'Скопировать приглашение' : 'Скопировать ответ', async () => {
     output.select();
     try { await navigator.clipboard.writeText(output.value); status.textContent = 'Код скопирован'; }
@@ -19,9 +22,12 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   }, 'small');
   const copyLink = host ? menu.btn('Скопировать ссылку для друга', async () => {
     try {
-      await navigator.clipboard.writeText(browserInviteLink(output.value, location.href, inviteRole));
-      status.textContent = inviteRole === 'rival'
-        ? 'Ссылка скопирована. Друг выберет свободную деревню.'
+      const mode = activeInviteMode();
+      await navigator.clipboard.writeText(browserInviteLink(output.value, location.href, mode));
+      status.textContent = mode === 'ally'
+        ? 'Ссылка скопирована. Деревня друга сразу станет вашим союзником.'
+        : mode === 'rival'
+          ? 'Ссылка скопирована. Друг выберет свободную деревню.'
         : 'Ссылка скопирована. Друг присоединится к вашей деревне.';
     } catch { status.textContent = 'Не удалось скопировать ссылку. Отправьте код вручную.'; }
   }, 'small') : null;
@@ -33,7 +39,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   }, 'small') : null;
   const share = typeof navigator.share === 'function' ? menu.btn(host ? 'Поделиться приглашением' : 'Отправить ответ хозяину', async () => {
     try {
-      await navigator.share(browserInviteShare(output.value, host, location.href, inviteRole));
+      await navigator.share(browserInviteShare(output.value, host, location.href, activeInviteMode()));
       status.textContent = host ? 'Приглашение отправлено. Ждём ответ друга.' : 'Ответ отправлен. Дождитесь подключения хозяина.';
     } catch (error) {
       if (error?.name !== 'AbortError') status.textContent = 'Не удалось открыть отправку. Скопируйте код вручную.';
@@ -41,7 +47,6 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   }, 'small') : null;
   const codes = h('div', output, copy, copyLink, copyAnswerLink, share);
   codes.hidden = true;
-  let peer = relay?.pendingPeer;
   let disposeAnswerInbox = null;
   if (peer?.readyState === 0 && peer.invitation) {
     output.value = peer.invitation;
@@ -59,7 +64,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     codes.hidden = true;
     status.textContent = 'Создаём код…';
     try {
-      peer = host ? relay.invite() : browserPeer();
+      peer = host ? relay.invite(inviteRole) : browserPeer();
       created = true;
       if (!host) {
         menu.pendingPeer?.close();
@@ -97,19 +102,20 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     input.hidden = true;
     create.hidden = true;
   }
+  const chooseMode = (mode, event, text) => {
+    menu.click();
+    if (peer?.readyState === 0) {
+      status.textContent = 'Роль уже записана в это приглашение. Подключите друга или создайте следующее.';
+      return;
+    }
+    inviteRole = mode;
+    for (const button of event.currentTarget.parentNode.children) button.classList.toggle('sel', button === event.currentTarget);
+    status.textContent = text;
+  };
   const roleChoice = host ? h('div.zc-cats',
-    h('button.zc-chipbtn.ui-i.sel', { onclick: (event) => {
-      menu.click();
-      inviteRole = 'hero';
-      for (const button of event.currentTarget.parentNode.children) button.classList.toggle('sel', button === event.currentTarget);
-      status.textContent = 'Друг будет управлять вашей деревней вместе с вами.';
-    } }, 'Вместе в одной деревне'),
-    h('button.zc-chipbtn.ui-i', { onclick: (event) => {
-      menu.click();
-      inviteRole = 'rival';
-      for (const button of event.currentTarget.parentNode.children) button.classList.toggle('sel', button === event.currentTarget);
-      status.textContent = 'После ответа друг выберет свободную деревню мира.';
-    } }, 'Другу своя деревня')) : null;
+    h('button.zc-chipbtn.ui-i' + (inviteRole === 'hero' ? '.sel' : ''), { onclick: (event) => chooseMode('hero', event, 'Друг будет управлять вашей деревней вместе с вами.') }, 'Вместе в одной деревне'),
+    h('button.zc-chipbtn.ui-i' + (inviteRole === 'ally' ? '.sel' : ''), { onclick: (event) => chooseMode('ally', event, 'Друг возглавит отдельную деревню, которая сразу войдёт с вами в общий клан.') }, 'Союзная деревня'),
+    h('button.zc-chipbtn.ui-i' + (inviteRole === 'rival' ? '.sel' : ''), { onclick: (event) => chooseMode('rival', event, 'Друг выберет отдельную нейтральную деревню: союз или войну вы решите уже в игре.') }, 'Своя деревня')) : null;
   const acceptAnswer = async () => {
     if (!peer || peer.readyState !== 0) {
       status.textContent = peer?.readyState === 1 ? 'Друг уже подключён.' : 'Сначала создайте приглашение.';

@@ -17,6 +17,13 @@ import { AGES } from '../systems/ages.js';
 import { BUILDING_TYPES } from '../village/buildings.js';
 
 export const ROLES = { hero: 'Герой деревни', rival: 'Командир соседней деревни', horde: 'Повелитель нежити' };
+
+/** Apply the relationship chosen by the host after the guest has a real town. */
+export function applyInvitedAlliance(rivals, side, relation) {
+  if (relation !== 'ally' || side?.role !== 'rival' || !Number.isInteger(side.town) || !rivals?.makeAlliance) return false;
+  if (!rivals.allied?.('P', side.town)) rivals.makeAlliance('P', side.town);
+  return true;
+}
 // what the lord of the dead can raise: [type, name, cost, from wave, cooldown s]
 export const HORDE = [
   ['walker', 'Ходячий', 4, 0, 0.8], ['runner', 'Бегун', 7, 0, 1.5], ['crawler', 'Ползун', 6, 2, 1.5], ['spitter', 'Плевун', 10, 3, 4],

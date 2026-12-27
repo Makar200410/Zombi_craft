@@ -19,9 +19,10 @@ export function browserInviteLink(code, base = location.href, role = 'hero') {
   const url = new URL(base);
   url.search = '';
   const params = new URLSearchParams({ join: offer });
-  // Invitations default to the simplest first game. Rival links deliberately lead the guest
-  // through choosing a free village; unsupported values can never revive the horde role.
-  params.set('role', role === 'rival' ? 'rival' : 'hero');
+  // Invitations default to the simplest first game. Separate-village links deliberately lead the
+  // guest through choosing a free village; only a host-created allied link joins both villages.
+  params.set('role', role === 'rival' || role === 'ally' ? 'rival' : 'hero');
+  if (role === 'ally') params.set('relation', 'ally');
   url.hash = params.toString();
   return url.href;
 }
@@ -102,11 +103,25 @@ export function browserInvitationRole(url = location.href) {
   }
 }
 
+/** Starting relation requested by a valid invitation. Old and ordinary links stay neutral. */
+export function browserInvitationRelation(url = location.href) {
+  const role = browserInvitationRole(url);
+  if (!role) return '';
+  if (role !== 'rival') return 'neutral';
+  try {
+    return new URLSearchParams(new URL(url).hash.slice(1)).get('relation') === 'ally' ? 'ally' : 'neutral';
+  } catch {
+    return '';
+  }
+}
+
 /** Payload for the phone/desktop system share sheet. Codes stay private and are never sent to the site. */
 export function browserInviteShare(code, host, base, role = 'hero') {
   if (host) return {
     title: 'Zombi Craft — приглашение в мир',
-    text: role === 'rival'
+    text: role === 'ally'
+      ? 'Откройте ссылку и возглавьте союзную деревню в моём мире Zombi Craft.'
+      : role === 'rival'
       ? 'Откройте ссылку и выберите собственную деревню в моём мире Zombi Craft.'
       : 'Откройте ссылку, чтобы вместе управлять моей деревней в Zombi Craft.',
     url: browserInviteLink(code, base, role),
@@ -201,10 +216,11 @@ export function browserRelay() {
   const relay = {
     readyState: 1,
     peers: new Map(),
-    invite() {
+    invite(mode = 'hero') {
       if (relay.pendingPeer?.readyState === 0) throw new Error('Сначала завершите текущее приглашение.');
       const id = ++nextId;
       const peer = relay.peer = browserPeer();
+      peer.inviteMode = mode === 'ally' ? 'ally' : mode === 'rival' ? 'rival' : 'hero';
       relay.pendingPeer = peer;
       relay.peers.set(id, peer);
       peer.onmessage = ({ data }) => relay.onmessage({ data: JSON.stringify({ from: id, d: data }) });
