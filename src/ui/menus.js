@@ -6,7 +6,7 @@ import { AGES } from '../systems/ages.js';
 import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
 import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
-import { browserInvitation, browserInvitationRole } from '../net/browserPeer.js';
+import { browserInvitation, browserInvitationRelation, browserInvitationRole } from '../net/browserPeer.js';
 
 const agoText = (t) => { const m = Math.round((Date.now() - (t || 0)) / 60000); if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; const hh = Math.round(m / 60); if (hh < 24) return hh + ' ч назад'; const d = Math.round(hh / 24); return d + ' дн назад'; };
 
@@ -184,8 +184,11 @@ export class Menus {
       }
     };
     // the side to play: a hero of the host's village, or against it (siege mode)
-    let role = 'hero', joining = false;
-    try { role = browserInvitationRole(location.href) || localStorage.getItem('zc_net_role') || 'hero'; } catch (e) { /* ignore */ }
+    let role = 'hero', relation = 'neutral', joining = false;
+    try {
+      role = browserInvitationRole(location.href) || localStorage.getItem('zc_net_role') || 'hero';
+      relation = invitation ? browserInvitationRelation(location.href) : 'neutral';
+    } catch (e) { /* ignore */ }
     const SIDES = [['hero', 'Деревня хозяина', 'Правите деревней вместе с хозяином: общие здания, жители и исследования'], ['rival', 'Своя деревня', 'Выбираете одну из деревень мира и правите ею сами: стройка, ратуша, исследования, эпохи, войско, войны и союзы с другими игроками. Ночью мёртвые идут и на вас'], ['horde', 'Повелитель нежити', 'Поднимаете мёртвых и штурмуете деревню хозяина']];
     const roleHint = h('div.zc-note');
     const roleRow = h('div.zc-cats');
@@ -199,7 +202,7 @@ export class Menus {
       this.pendingPeer = null;
       const prog = this.showLoading('Подключение…');
       try {
-        const r = await this.game.net.join(a, n, prog, role, town);
+        const r = await this.game.net.join(a, n, prog, role, town, relation);
         if (r.ok) { this.hide(); this.ui._setState?.('play'); }
         else fail(r.reason);
       } catch (error) {
@@ -229,14 +232,18 @@ export class Menus {
         h('div.zc-row.end', this.btn('Назад', () => this.page('net'), 'ghost')));
     };
     if (invitation) {
-      const invitedSide = SIDES.find(([id]) => id === role) || SIDES[0];
+      const invitedSide = relation === 'ally'
+        ? ['rival', 'Союзная деревня', 'Выберите свободную деревню: после подключения она сразу вступит в союз и общий клан с деревней хозяина.']
+        : SIDES.find(([id]) => id === role) || SIDES[0];
       const dismissInvitation = () => {
         try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
         this.page('net');
       };
       c.append(
         h('p.zc-note', role === 'rival'
-          ? 'Друг приглашает вас выбрать собственную деревню в его мире.'
+          ? relation === 'ally'
+            ? 'Друг приглашает вас возглавить союзную деревню в его мире.'
+            : 'Друг приглашает вас выбрать собственную деревню в его мире.'
           : 'Друг приглашает вас вместе управлять его деревней.'),
         h('label.zc-field', h('span.zc-field-lbl', 'Ваше имя'), nameIn),
         h('div.zc-field',

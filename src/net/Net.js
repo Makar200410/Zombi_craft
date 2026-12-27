@@ -25,7 +25,7 @@ import { B, BLOCKS } from '../core/blocks.js';
 import { encodeChanges, decodeChanges } from '../systems/save.js';
 import { RECIPES } from '../systems/crafting.js';
 import { ITEMS, HORDE_HOTBAR, DEFAULT_HOTBAR } from '../core/items.js';
-import { Siege, ROLES } from './siege.js';
+import { applyInvitedAlliance, Siege, ROLES } from './siege.js';
 import { decodeBlueprint } from '../systems/blueprints.js';
 import { advanceAge } from '../systems/ages.js';
 import { OwnVillage } from './ownVillage.js';
@@ -232,6 +232,8 @@ export class Net {
         const name = String(d.name || 'Игрок').slice(0, 20);
         const rp = new RemotePlayer(g, this, id, name, PLAYER_COLORS[id % PLAYER_COLORS.length]);
         const side = this.siege.assign(rp, ROLES[d.role] ? d.role : 'hero', d.town ?? null);
+        const directInvite = this.ws?.peers?.get(id)?.inviteMode;
+        applyInvitedAlliance(g.rivals, side, directInvite ? (directInvite === 'ally' ? 'ally' : 'neutral') : d.relation);
         const sp0 = this._spawnPoint(), sp = side.spawn ? { x: side.spawn[0], y: side.spawn[1], z: side.spawn[2] } : sp0;
         rp.setNet(sp.x, sp.y, sp.z, 0);
         g.entities.add(rp);
@@ -541,7 +543,7 @@ export class Net {
     });
   }
 
-  async join(addr, name, progress = () => {}, role = 'hero', town = null) {
+  async join(addr, name, progress = () => {}, role = 'hero', town = null, relation = 'neutral') {
     const g = this.game;
     let endpoint;
     const peer = typeof addr === 'object' && addr?.readyState === 1;
@@ -574,7 +576,7 @@ export class Net {
       ws.onclose = () => { disconnected = true; clearTimeout(timer); resolve(null); };
       ws.onerror = ws.onclose;
       this.myName = name || 'Игрок';
-      ws.send(JSON.stringify({ t: 'hello', name: this.myName, role, town }));
+      ws.send(JSON.stringify({ t: 'hello', name: this.myName, role, town, relation }));
     });
     const abort = (reason) => {
       ws.close();
