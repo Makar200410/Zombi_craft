@@ -56,6 +56,9 @@ test('clan council supplies match the doctrine and cap large alliances', () => {
   assert.deepEqual(clanCouncilBoon('warriors', 9), {
     label: 'военные припасы', resources: { food: 60, iron: 30 },
   });
+  assert.deepEqual(clanCouncilBoon('builders', 2, true), {
+    label: 'усиленные строительные обозы', resources: { wood: 100, stone: 100 },
+  });
 });
 
 test('AI avoids indirect allies but can attack after the pact breaks', async t => {
@@ -234,6 +237,7 @@ function councilWorld({ doctrine = 'merchants', members = ['P', 0], day = 6, cla
   const state = {
     day,
     clanBoonDay: claimedDay,
+    clanGoalsClaimed: new Set(),
     resources: { gold: 0, wood: 0, stone: 0, food: 0, iron: 0, ...resources },
     getCap(key) { return caps[key] ?? Infinity; },
     addAll(resources) {
@@ -247,6 +251,38 @@ function councilWorld({ doctrine = 'merchants', members = ['P', 0], day = 6, cla
   });
   return { rivals, state, messages, observedClaimDays };
 }
+
+test('a completed clan goal can be claimed once and permanently upgrades council supplies', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const { rivals, state, messages } = councilWorld({ doctrine: 'merchants' });
+  rivals.clans = () => [{
+    player: true,
+    members: ['P', 0],
+    doctrine: { id: 'merchants', name: 'Торговая лига' },
+    goal: { text: 'Собрать казну 1000', progress: 100 },
+  }];
+
+  assert.equal(Rivals.prototype.claimClanGoal.call(rivals), true);
+  assert.deepEqual([...state.clanGoalsClaimed], ['merchants']);
+  assert.match(messages.at(-1).text, /цель.*выполнена.*усилен/i);
+  assert.equal(Rivals.prototype.claimClanGoal.call(rivals), false);
+  assert.deepEqual([...state.clanGoalsClaimed], ['merchants']);
+});
+
+test('an unfinished clan goal cannot be claimed', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const { rivals, state, messages } = councilWorld();
+  rivals.clans = () => [{
+    player: true,
+    members: ['P', 0],
+    doctrine: { id: 'merchants', name: 'Торговая лига' },
+    goal: { text: 'Собрать казну 1000', progress: 99 },
+  }];
+
+  assert.equal(Rivals.prototype.claimClanGoal.call(rivals), false);
+  assert.equal(state.clanGoalsClaimed.size, 0);
+  assert.match(messages.at(-1).text, /ещё не выполнена/i);
+});
 
 test('the player clan can call one doctrine supply per day', async () => {
   const { Rivals } = await import('./rivals.js');

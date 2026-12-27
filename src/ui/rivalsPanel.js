@@ -65,6 +65,7 @@ export class RivalsPanel {
     else if (act === 'unally') R.breakPact(town, 'P');
     else if (act === 'support' && r) R.supportAlly(r);
     else if (act === 'council') R.callClanCouncil();
+    else if (act === 'goal') R.claimClanGoal();
     else if (act === 'buy' && r) R.offerPeace(r);
     else if (act === 'answer') R.answer(extra.id, !!extra.yes, 'host');
     this.render();
@@ -119,6 +120,12 @@ export class RivalsPanel {
           h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
           h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
       }),
+      ownClan?.goal?.progress >= 100 ? h('div.zc-rv-btns',
+        h('button.zc-chipbtn.ui-i' + (ownClan.goal.claimed ? '.off' : '.sel'), {
+          disabled: ownClan.goal.claimed,
+          title: ownClan.goal.claimed ? 'Поставки этого клана уже усилены' : 'Навсегда удвоить ежедневные поставки совета',
+          onclick: () => this._dip('goal', null),
+        }, ownClan.goal.claimed ? 'Цель выполнена · поставки ×2' : 'Завершить цель · поставки ×2')) : null,
       ownClan?.members.length > 1 ? h('div.zc-rv-btns',
         h('button.zc-chipbtn.ui-i' + (councilUsed ? '.off' : '.sel'), {
           disabled: councilUsed,

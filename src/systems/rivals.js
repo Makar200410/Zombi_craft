@@ -167,7 +167,9 @@ export class Rivals {
         + (clan.player ? (this.game.state.resources?.gold || 0) : 0);
       const tiers = [...clan.towns.map(r => r.tier), ...(clan.player ? [Math.min(10, (this.game.state.age | 0) + 1)] : [])];
       clan.goal = clanGoal(clan.doctrine.id, { wealth, size: clan.members.length, tiers, power: clan.power, strongestEnemy });
-      clan.council = clanCouncilBoon(clan.doctrine.id, clan.members.length - (clan.player ? 1 : 0));
+      const renowned = !!clan.player && this.game.state.clanGoalsClaimed?.has(clan.doctrine.id);
+      clan.goal.claimed = renowned;
+      clan.council = clanCouncilBoon(clan.doctrine.id, clan.members.length - (clan.player ? 1 : 0), renowned);
     }
     return clans;
   }
@@ -824,6 +826,26 @@ export class Rivals {
     st.addAll(delivered);
     const goods = Object.entries(delivered).map(([key, amount]) => `${RESOURCE_LABELS[key] || key} +${amount}`).join(', ');
     g.bus.emit('toast', { text: `Клановый совет: ${boon.label} — ${goods}`, kind: 'good', share: true });
+    g.bus.emit('rivals:changed', {});
+    return true;
+  }
+
+  /** Turn a finished shared objective into a permanent doctrine reward for this world. */
+  claimClanGoal() {
+    const g = this.game, st = g.state;
+    const clan = this.clans().find(item => item.player);
+    if (!clan?.goal || clan.goal.progress < 100) {
+      g.bus.emit('toast', { text: 'Общая цель клана ещё не выполнена', kind: 'warn' });
+      return false;
+    }
+    st.clanGoalsClaimed ||= new Set();
+    const id = clan.doctrine.id;
+    if (st.clanGoalsClaimed.has(id)) {
+      g.bus.emit('toast', { text: 'Награда за эту клановую цель уже действует', kind: 'info' });
+      return false;
+    }
+    st.clanGoalsClaimed.add(id);
+    g.bus.emit('toast', { text: `Клановая цель выполнена! ${clan.doctrine.name}: поставки совета усилены навсегда`, kind: 'good', share: true });
     g.bus.emit('rivals:changed', {});
     return true;
   }
