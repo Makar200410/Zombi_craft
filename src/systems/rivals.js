@@ -21,7 +21,7 @@ import { AGES } from './ages.js';
 import { mulberry32 } from '../core/rng.js';
 import { RESOURCE_LABELS } from '../core/items.js';
 import { TownLife } from './townLife.js';
-import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanDoctrine, clanFrontier, clanGoal, clanTerritory } from './clans.js';
 
 const NAMES = ['Ольховка', 'Каменка', 'Сосновка', 'Берёзовый Лог', 'Заречье', 'Волчья Падь', 'Медвежий Угол', 'Красный Бор', 'Ясная Поляна', 'Луговое', 'Овражки', 'Дубравино'];
 export const RIVAL_COLORS = ['#d04040', '#4070d0', '#40b060', '#e0b030', '#9050d0', '#30b0c0', '#e07030', '#8a8a8a'];
@@ -157,11 +157,16 @@ export class Rivals {
       const power = ((player ? this.playerDefense() : 0) + towns.reduce((sum, r) => sum + this._basePower(r), 0)) * doctrine.power;
       return {
         members, towns, player, power, doctrine,
+        territory: clanTerritory(towns, player),
         name: player ? 'Ваш клан' : towns.length > 1 ? `Союз «${leader?.name || '?'}»` : `«${leader?.name || '?'}»`,
         color: player ? '#9fe3a0' : leader?.color || '#8a8a8a',
       };
     });
     for (const clan of clans) {
+      clan.frontier = clanFrontier(clan.members, clans, (a, b) => {
+        if (a === 'P' || b === 'P') return a === 'P' ? this.atWarWithPlayer(b) : this.atWarWithPlayer(a);
+        return this.atWar(a, b);
+      });
       const strongestEnemy = clans.filter(other => other !== clan).reduce((best, other) => Math.max(best, other.power), 0);
       const wealth = clan.towns.reduce((sum, r) => sum + (Number.isFinite(r.wealth) ? r.wealth : 0), 0)
         + (clan.player ? (this.game.state.resources?.gold || 0) : 0);

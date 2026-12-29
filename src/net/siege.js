@@ -332,7 +332,16 @@ export class Siege {
   clanState(r) {
     const clan = this.rivals.clans().find(c => c.members.includes(r.i));
     if (!clan) return null;
-    return { name: clan.doctrine.name, bonus: clan.doctrine.bonus, goal: clan.goal };
+    // The ruler's browser only receives its own siege snapshot. Include the
+    // derived strategic facts here so the diplomacy panel is useful to both
+    // players, not just the host.
+    return {
+      name: clan.doctrine.name,
+      bonus: clan.doctrine.bonus,
+      goal: clan.goal,
+      territory: clan.territory,
+      frontier: clan.frontier,
+    };
   }
   _villageCenter() { const th = this.game.village?.townHall; return th?.center || { x: this.game.world.size / 2, z: this.game.world.size / 2 }; }
 
