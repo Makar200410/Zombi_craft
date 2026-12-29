@@ -130,6 +130,7 @@ export class Weather {
     this.wet = rainVis > this.wet ? lerp(this.wet, rainVis, Math.min(1, dt / 15)) : Math.max(0, this.wet - dt / 70);
     if (this.snow > 0.3) this.snowCover = Math.min(1, this.snowCover + dt / 50 * this.snow);
     else this.snowCover = Math.max(0, this.snowCover - dt / (this.rain > 0.2 ? 30 : 90));
+    worldUniforms.uRain.value = rainVis;
     worldUniforms.uWet.value = Math.min(1, this.wet * 1.3);
     worldUniforms.uSnowCover.value = this.snowCover;
     worldUniforms.uWind.value = 0.6 + this.windAmt * 2.2;

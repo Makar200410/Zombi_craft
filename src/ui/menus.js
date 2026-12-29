@@ -1,3 +1,5 @@
+import { CHUNK } from '../world/World.js';
+import { QUALITY, MIN_CHUNKS, MAX_CHUNKS } from '../render/quality.js';
 import { browserInvite } from './browserInvite.js';
 // Full-screen menus: main menu, new game, settings, how-to-play, pause, death, game over, confirm, loading.
 import { h, img, glyph, glyphImg, resourceIcon, itemIcon, clear } from './dom.js';
@@ -297,10 +299,17 @@ export class Menus {
     const g = this.game, ui = this.ui;
     c.append(h('h2.zc-h', 'Настройки'));
     // quality
-    const q = h('div.zc-seg');
-    const qs = [['low', 'Низкое'], ['medium', 'Среднее'], ['high', 'Высокое']];
-    const renderQ = () => { for (const b of q.children) b.classList.toggle('sel', b.dataset.q === g.quality); };
-    for (const [id, name] of qs) q.append(h('button.ui-i', { 'data-q': id, onclick: () => { this.click(); ui.setQuality(id); renderQ(); } }, name));
+    const q = h('div.zc-seg.zc-quality');
+    let distance;
+    const renderQ = () => {
+      if (distance) updateDistance();
+      for (const b of q.children) {
+        const selected = b.dataset.q === g.quality;
+        b.classList.toggle('sel', selected);
+        b.setAttribute('aria-pressed', String(selected));
+      }
+    };
+    for (const [id, { label }] of Object.entries(QUALITY)) q.append(h('button.ui-i', { 'data-q': id, onclick: () => { this.click(); ui.setQuality(id); renderQ(); } }, label));
     renderQ();
     const slider = (label, value, min, max, step, onInput, fmt = (v) => Math.round(v * 100) + '%') => {
       const out = h('span.zc-slider-val', fmt(value));
@@ -309,6 +318,27 @@ export class Menus {
       inp.addEventListener('input', fillUpd); fillUpd();
       return h('label.zc-slider', h('span.zc-slider-lbl', label), inp, out);
     };
+    const rangeLabel = n => n + (n === 4 ? ' чанка' : ' чанков') + ' · ' + (n * CHUNK) + ' блоков';
+    distance = slider('Дальность прорисовки', g.renderer.chunks, MIN_CHUNKS, MAX_CHUNKS, 1, n => {
+      ui.settings.viewChunks = n;
+      ui.saveSettings();
+      updateDistance();
+    }, rangeLabel);
+    const auto = h('button.zc-auto.ui-i', { type: 'button', onclick: () => {
+      this.click();
+      ui.settings.viewChunks = 0;
+      ui.saveSettings();
+      updateDistance();
+    } }, 'Авто');
+    const updateDistance = () => {
+      const n = g.renderer.chunks;
+      const input = distance.querySelector('input');
+      input.value = n;
+      input.style.setProperty('--p', (n - MIN_CHUNKS) / (MAX_CHUNKS - MIN_CHUNKS) * 100 + '%');
+      distance.querySelector('.zc-slider-val').textContent = rangeLabel(n);
+      auto.setAttribute('aria-pressed', String(!ui.settings.viewChunks));
+    };
+    updateDistance();
     const vol = g.audio?.volumes || { master: 1, music: 0.6, sfx: 1 };
     const capSeg = h('div.zc-seg');
     const renderCap = () => { for (const b of capSeg.children) b.classList.toggle('sel', +b.dataset.c === (ui.settings.fpsCap || 0)); };
@@ -317,7 +347,8 @@ export class Menus {
     const fpsT = h('button.zc-toggle.ui-i' + (ui.settings.showFps ? '.on' : ''), { onclick: (e) => { this.click(); ui.settings.showFps = !ui.settings.showFps; e.currentTarget.classList.toggle('on', ui.settings.showFps); ui.saveSettings(); } }, h('i'));
     c.append(
       h('div.zc-field-lbl', 'Качество графики'), q,
-      h('div.zc-note', 'Низкое — для слабых телефонов. Высокое — тени и свечение.'),
+      h('div.zc-note', '«Ультра» добавляет объёмные лучи света, рельеф блоков и отражения неба в воде. Требуется мощная видеокарта.'),
+      h('div.zc-view-range', distance, auto),
       slider('Чувствительность', ui.settings.sensitivity, 0.2, 3, 0.05, (v) => { ui.settings.sensitivity = v; ui.saveSettings(); }, (v) => v.toFixed(2) + '×'),
       slider('Общая громкость', vol.master, 0, 1, 0.01, (v) => g.audio?.setMasterVolume?.(v)),
       slider('Музыка', vol.music, 0, 1, 0.01, (v) => g.audio?.setMusicVolume?.(v)),

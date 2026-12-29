@@ -1,7 +1,21 @@
 import * as THREE from 'three';
+import { hdAtlas } from '../art/hdAtlas.js';
+import { detailNormal, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
+import { waterLighting, waterPars } from './ultraWater.js';
 
 // Shared uniforms driven by the Renderer every frame.
 export const worldUniforms = {
+  uSunDir: { value: new THREE.Vector3() },
+  uSunColor: { value: new THREE.Color() },
+  uSunPower: { value: 0 },
+  uHorizon: { value: new THREE.Color() },
+  uSkyTop: { value: new THREE.Color() },
+  uCloudNoise: { value: null },
+  uCloudColor: { value: new THREE.Color() },
+  uCloudDeck: { value: new THREE.Vector4() },  // wind offset x,z, world height, cover
+  uOvercast: { value: 0 },
+  uNight: { value: 0 },
+  uRain: { value: 0 },
   uTime: { value: 0 },
   uSkyLight: { value: 1 },          // multiplier for skylight-lit areas (1 day, ~0.25 night)
   uBlockLightColor: { value: new THREE.Color(1.0, 0.72, 0.42) },
@@ -12,6 +26,11 @@ export const worldUniforms = {
   uLampPos: { value: new THREE.Vector3() },   // the player's miner's lamp underground
   uLamp: { value: 0 },              // 0..1 its strength (0 on the surface)
 };
+
+const wind = `float sw = light.w < 1.5 ? light.w : 0.0;
+float ph = position.x * 0.7 + position.z * 0.9;
+transformed.x += sin(uTime * 1.7 + ph) * 0.06 * sw * uWind;
+transformed.z += cos(uTime * 1.3 + ph * 1.3) * 0.05 * sw * uWind;`;
 
 /**
  * Patches a Lambert material so that it uses the per-vertex `light` attribute:
@@ -33,11 +52,7 @@ uniform float uWind;`)
 vLight = light;
 vUp = normal.y;
 vPos = position;
-${sway ? `
-float sw = light.w < 1.5 ? light.w : 0.0;
-float ph = position.x * 0.7 + position.z * 0.9;
-transformed.x += sin(uTime * 1.7 + ph) * 0.06 * sw * uWind;
-transformed.z += cos(uTime * 1.3 + ph * 1.3) * 0.05 * sw * uWind;` : ''}
+${sway ? wind : ''}
 ${water ? `
 if (normal.y > 0.5) transformed.y += (sin(uTime * 1.6 + position.x * 0.9) * 0.03 + cos(uTime * 1.2 + position.z * 1.1) * 0.03) - 0.04;` : ''}`);
     shader.fragmentShader = shader.fragmentShader
@@ -52,8 +67,22 @@ uniform float uSnowCover;
 uniform float uSkyLight;
 uniform vec3 uBlockLightColor;
 uniform float uBlockLightStrength;
-uniform float uTime;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+uniform float uTime;
+#ifdef ULTRA
+uniform vec3 uSunDir, uSunColor, uHorizon, uSkyTop;
+uniform float uSunPower, uNight, uOvercast, uRain;
+${water ? waterPars : ''}
+#endif`)
+      .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP
+${detailNormal}
+#else
+#include <normal_fragment_maps>
+#endif`)
+      .replace('#include <map_fragment>', `#ifdef ULTRA
+${sampleAtlas}
+#else
+#include <map_fragment>
+#endif
 ${water ? `
 if (vLight.w > 0.35 && vLight.w < 1.45) {
   // the current (Minecraft's flowing water): bright ripples sliding along the flow, falling down waterfalls
@@ -66,20 +95,26 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   diffuseColor.rgb *= 1.0 + 0.28 * s * (r * r - 0.3);
   diffuseColor.a = min(1.0, diffuseColor.a + 0.06 * s);
 }` : `
-{
   // weather on surfaces open to the sky (sky light ~1): wet = darker and a bit cooler, snow on top faces
   float open = smoothstep(0.82, 0.97, vLight.y);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.73, 0.79), uWet * open);
+  #ifdef ULTRA
+    ${vegetationTint}
+  #endif
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   float snow = uSnowCover * open * smoothstep(0.55, 0.9, vUp) * (vLight.w > 1.5 ? 0.0 : 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96) * (0.9 + lum * 0.25), clamp(snow * 1.15, 0.0, 0.92));
-}`}`)
+`}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
 {
   float ao = ${water ? '1.0' : 'vLight.x'};
   float sky = vLight.y * vLight.y;               // perceptual falloff
   float blk = pow(vLight.z, 1.6);
   float skyVis = sky * uSkyLight;
+  #ifdef ULTRA
+    // Localise the orange pools of torch light, keeping moonlit areas cool.
+    blk *= mix(1.0, pow(max(vLight.z, 0.0), 1.15), sky);
+  #endif
   reflectedLight.directDiffuse *= sky * ao;
   reflectedLight.indirectDiffuse *= (0.08 + 0.92 * sky) * ao;
   reflectedLight.indirectDiffuse += diffuseColor.rgb * uBlockLightColor * blk * uBlockLightStrength * ao * (1.0 - 0.55 * skyVis);
@@ -92,7 +127,15 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   }
   if (vLight.w > 1.5) totalEmissiveRadiance += diffuseColor.rgb * 0.9;
   // foliage translucency: light scattering through leaves so canopies don't turn black in their own shadow
-  if (vLight.w > 0.2 && vLight.w < 0.3) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.4, 0.46, 0.3) * sky * uSkyLight * ao;
+  #if defined(VOXEL_PLANT)
+    float transmission = vLight.w < 1.5 ? smoothstep(0.0, 0.8, vLight.w) * 0.18 : 0.0;
+  #else
+    float transmission = abs(vLight.w - 0.25) < 0.001 ? 0.42 : 0.0;
+  #endif
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.96, 1.08, 0.71) * transmission * sky * uSkyLight * ao;
+  #ifdef ULTRA
+    ${water ? waterLighting : surfaceLighting}
+  #endif
 }`);
   };
   mat.customProgramCacheKey = () => 'chunk_' + (sway ? 's' : '') + (water ? 'w' : '');
@@ -107,5 +150,32 @@ export function createChunkMaterials(atlasTexture) {
   // plants cast shadows with alpha test
   const plantDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlasTexture, alphaTest: 0.5 });
   const solidDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: atlasTexture, alphaTest: 0.5 });
-  return { solid, plants, water, glass, plantDepth, solidDepth };
+  plants.defines = { VOXEL_PLANT: 1 };
+  glass.defines = { VOXEL_GLASS: 1 };
+  // Match the moving cutouts in the shadow map, including the anchored roots of grass.
+  for (const depth of [plantDepth, solidDepth]) {
+    depth.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, worldUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec4 light; uniform float uTime, uWind;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+${wind}`);
+    };
+  }
+  return { solid, plants, water, glass, plantDepth, solidDepth, atlasTexture };
+}
+
+export function setChunkQuality(materials, q) {
+  const ultra = q === 'ultra';
+  const hd = ultra ? hdAtlas() : null;
+  materials.solid.normalMap = hd?.normals ?? null;
+  const texture = hd?.color ?? materials.atlasTexture;
+  materials.plantDepth.map = materials.solidDepth.map = texture;
+  for (const mat of [materials.solid, materials.plants, materials.water, materials.glass]) {
+    mat.map = texture;
+    mat.defines ??= {};
+    if (ultra) mat.defines.ULTRA = 1;
+    else delete mat.defines.ULTRA;
+    mat.needsUpdate = true;
+  }
 }

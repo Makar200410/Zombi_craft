@@ -25,11 +25,11 @@ import {
 
 export const TILE_SIZE = 32;
 const S = TILE_SIZE;
-const GUT = 4;
+export const GUT = 4;
 const CELL = S + GUT * 2;
 
 // Cross-shaped sprite tiles (gutter = clamped edge, not wrapped)
-const SPRITES = new Set(['wheat_0', 'wheat_1', 'wheat_2', 'wheat_3', 'torch', 'tall_grass', 'flower_red',
+export const SPRITES = new Set(['wheat_0', 'wheat_1', 'wheat_2', 'wheat_3', 'torch', 'tall_grass', 'flower_red',
   'flower_yellow', 'mushroom', 'dead_bush', 'glow_mushroom', 'reeds', 'cobweb']);
 
 // ------------------------------------------------------------------ palettes (dark -> light, hue shifted)

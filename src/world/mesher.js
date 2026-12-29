@@ -1,6 +1,7 @@
 // Builds chunk geometry buffers (world-space positions) with smooth lighting + ambient occlusion.
 // Output buckets: solid (opaque + cutout cubes), plants (cross sprites, double sided), water, glass.
 import { BLOCKS, B, WATER_IDS } from '../core/blocks.js';
+import { hash2, Simplex } from '../core/rng.js';
 import { CHUNK, SECTION, LIGHT_BLOCKING, SOLID } from './World.js';
 import { cornerHeight, waterFlow } from './waterShape.js';
 
@@ -15,6 +16,7 @@ const FACES = [
 ];
 const SHAPE = new Uint8Array(256);   // 0 none, 1 cube, 2 cross, 3 liquid
 const RENDER = new Uint8Array(256);  // 0 none, 1 opaque, 2 cutout, 3 transparent
+const meadow = new Simplex(7619);
 for (const b of BLOCKS) if (b) {
   SHAPE[b.id] = b.shape === 'cube' ? 1 : b.shape === 'cross' ? 2 : b.shape === 'liquid' ? 3 : 0;
   RENDER[b.id] = b.render === 'opaque' ? 1 : b.render === 'cutout' ? 2 : b.render === 'transparent' ? 3 : 0;
@@ -48,6 +50,7 @@ class Bucket {
 export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
   const fancyLeaves = opts.fancyLeaves !== false;
   const lowDetail = !!opts.lowDetail;
+  const ultra = opts.ultra && !lowDetail;
   const size = world.size, HEIGHT = world.height, N = world.chunksX, cols = world.cols, lcols = world.lcols;
   const solid = new Bucket(), plants = new Bucket(), water = new Bucket(), glass = new Bucket();
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
@@ -83,7 +86,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
     if (id === 0) continue;
     const shape = SHAPE[id], render = RENDER[id];
     const def = BLOCKS[id];
-    if (shape === 2) { if (!(lowDetail && id === B.TALL_GRASS)) crossQuads(x, y, z, id, def); continue; }
+    if (shape === 2) { if (!(lowDetail && id === B.TALL_GRASS)) crossQuads(x, y, z, id); continue; }
     if (def.noMesh) continue;
     const isLiquid = shape === 3, isLava = id === B.LAVA, isWater = WATER_IDS[id] === 1;
     // water: sloped surface (corner heights like Minecraft) and a flow direction for the animated current
@@ -111,6 +114,16 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       }
       // tile uv
       const t = uvOf(isLiquid && !isLava ? 'water' : def.tiles[F.tile]);
+      // Break up repeating grass tiles. Noise in world coordinates groups the short tufts
+      // across chunk seams, without adding any plants to the world's block data.
+      let turn = 0;
+      if (ultra && f === 2 && (id === B.GRASS || id === B.DRY_GRASS || id === B.JUNGLE_GRASS)) {
+        turn = Math.floor(hash2(x, z, 5621) * 4);
+        if (id === B.GRASS && nb === B.AIR && ny < HEIGHT && (lightAt(x, ny, z) >> 4) >= 14) {
+          const density = 0.11 + 0.32 * meadow.noise2(x * 0.1, z * 0.1);
+          if (hash2(x, z, 7619) < density) crossQuads(x, ny, z, B.TALL_GRASS, true);
+        }
+      }
       // corner positions
       let top = 1;
       if (isLava && get(x, y + 1, z) !== id) top = 0.875;
@@ -121,8 +134,9 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         let pz = z + F.base[2] + F.u[2] * a + F.v[2] * b;
         if (isLiquid && py > y + 0.5) py = y + (isWater ? (waterTop ? cornerHeight(get, solidAt, px, y, pz) : 1) : top);
         P[c * 3] = px; P[c * 3 + 1] = py; P[c * 3 + 2] = pz;
-        UV[c * 2] = a ? t[2] : t[0];
-        UV[c * 2 + 1] = b ? t[1] : t[3];
+        const uv = ((c + turn) & 3) * 2;
+        UV[uv] = a ? t[2] : t[0];
+        UV[uv + 1] = b ? t[1] : t[3];
         // AO + smooth light: sample the 4 cells in front of this vertex
         const su0 = a ? F.u[0] : -F.u[0], su1 = a ? F.u[1] : -F.u[1], su2 = a ? F.u[2] : -F.u[2];
         const sv0 = b ? F.v[0] : -F.v[0], sv1 = b ? F.v[1] : -F.v[1], sv2 = b ? F.v[2] : -F.v[2];
@@ -140,6 +154,18 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         L[c * 4 + 2] = blk / cnt / 15;
         // water: w = 0.4 + current strength (1.4 = pouring down the sides), read by the water shader
         L[c * 4 + 3] = isWater ? (flow.fall && f !== 2 && f !== 3 ? 1.4 : flowS > 0.02 ? 0.4 + flowS * 0.9 : 0) : emissive ? 2 : (render === 2 ? 0.25 : 0);
+        if (ultra && isWater && f === 2 && flowS <= 0.02) {
+          // Still surfaces don't need the current vector. Sample the four cells at this corner
+          // so banks (negative w) and depth (x) interpolate continuously across chunk borders.
+          let bank = 0, deep = 0;
+          for (let k = 0; k < 4; k++) {
+            const wx = px - (k & 1), wz = pz - (k >> 1);
+            if (solidAt(get(wx, y, wz))) bank++;
+            else if (WATER_IDS[get(wx, y - 1, wz)]) deep++;
+          }
+          L[c * 4] = deep * 0.25;
+          L[c * 4 + 3] = -bank * 0.25;
+        }
       }
       const flip = aoArr[0] + aoArr[2] < aoArr[1] + aoArr[3];
       const bucket = isLava ? solid : isLiquid ? water : render === 3 ? glass : solid;   // lava is opaque and glows
@@ -147,31 +173,57 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
     }
   }
 
-  function crossQuads(x, y, z, id, def) {
-    const t = uvOf(def.tiles.side);
+  function crossQuads(x, y, z, id, tuft = false) {
+    const t = uvOf(BLOCKS[id].tiles.side);
     const l = lightAt(x, y, z);
-    const sky = (l >> 4) / 15, blk = (l & 15) / 15;
+    skySeen |= l >> 4;
+    const flower = id === B.FLOWER_RED || id === B.FLOWER_YELLOW;
+    if (ultra && (id === B.TALL_GRASS || flower)) {
+      const angle = hash2(x, z, 5612) * Math.PI * 2;
+      const dx = Math.cos(angle), dz = Math.sin(angle);
+      const scale = hash2(x, z, 3645);
+      const h = tuft ? 0.25 + 0.25 * scale : 0.75 + 0.25 * scale;
+      const radius = tuft ? 0.18 + 0.12 * scale : 0.36 + 0.1 * scale;
+      const offset = 0.5 - radius;
+      const mx = x + 0.5 + offset * (hash2(x, z, 452) * 2 - 1);
+      const mz = z + 0.5 + offset * (hash2(x, z, 451) * 2 - 1);
+      addCross(mx, y, mz, dx * radius, dz * radius, h, t, l);
+      // A shorter companion flower within the same harvestable block.
+      if (flower && hash2(x, z, 151) < 0.4) {
+        addCross(x + 0.5 - dx * 0.27, y, z + 0.5 - dz * 0.27, (dx - dz) * 0.15, (dz + dx) * 0.15, h * 0.66, t, l);
+      }
+      return;
+    }
     const isTorch = id === B.TORCH;
-    const inset = isTorch ? 0.35 : 0.15;
-    const h = isTorch ? 0.7 : 1;
+    const d = isTorch ? 0.15 : 0.35;
     // jitter plant position a little for natural look
     const jx = isTorch ? 0 : (((x * 73856093) ^ (z * 19349663)) & 7) / 7 * 0.2 - 0.1;
     const jz = isTorch ? 0 : (((x * 83492791) ^ (z * 2654435761)) & 7) / 7 * 0.2 - 0.1;
-    const diag = [[inset, inset, 1 - inset, 1 - inset], [inset, 1 - inset, 1 - inset, inset]];
-    for (const d of diag) {
-      const ax = x + d[0] + jx, az = z + d[1] + jz, bx = x + d[2] + jx, bz = z + d[3] + jz;
+    addCross(x + 0.5 + jx, y, z + 0.5 + jz, d, d, isTorch ? 0.7 : 1, t, l, isTorch);
+  }
+
+  function addCross(mx, y, mz, dx, dz, h, t, l, isTorch = false) {
+    const sky = (l >> 4) / 15, blk = (l & 15) / 15;
+    const normalScale = 0.3 / Math.hypot(dx, dz);
+    UV[0] = t[0]; UV[1] = t[3]; UV[2] = t[2]; UV[3] = t[3]; UV[4] = t[2]; UV[5] = t[1]; UV[6] = t[0]; UV[7] = t[1];
+    if (isTorch) { UV[5] = t[1] + (t[3] - t[1]) * 0.3; UV[7] = UV[5]; }
+    for (let c = 0; c < 4; c++) {
+      L[c * 4] = c < 2 ? 0.8 : 1;
+      L[c * 4 + 1] = sky;
+      L[c * 4 + 2] = blk;
+      L[c * 4 + 3] = isTorch ? 2 : (c >= 2 ? h : 0);
+    }
+    for (let side = 0; side < 2; side++) {
+      const rx = side ? dz : dx, rz = side ? -dx : dz;
+      const ax = mx - rx, az = mz - rz, bx = mx + rx, bz = mz + rz;
       P[0] = ax; P[1] = y; P[2] = az;
       P[3] = bx; P[4] = y; P[5] = bz;
       P[6] = bx; P[7] = y + h; P[8] = bz;
       P[9] = ax; P[10] = y + h; P[11] = az;
-      UV[0] = t[0]; UV[1] = t[3]; UV[2] = t[2]; UV[3] = t[3]; UV[4] = t[2]; UV[5] = t[1]; UV[6] = t[0]; UV[7] = t[1];
-      if (isTorch) { UV[5] = t[1] + (t[3] - t[1]) * 0.3; UV[7] = UV[5]; }
-      const sway = isTorch ? 0 : 1;
-      for (let c = 0; c < 4; c++) { L[c * 4] = c < 2 ? 0.8 : 1; L[c * 4 + 1] = sky; L[c * 4 + 2] = blk; L[c * 4 + 3] = isTorch ? 2 : (c >= 2 ? sway : 0); }
-      const nx = bz - az, nz = -(bx - ax); const len = Math.hypot(nx, nz);
-      plants.quad(P, [nx / len * 0.3, 0.9, nz / len * 0.3], UV, L, false);
+      const nx = rz * normalScale, nz = -rx * normalScale;
+      plants.quad(P, [nx, 0.9, nz], UV, L, false);
       // back side: same vertices, reversed winding, same (upward) normal so both sides light identically
-      plants.quad(P, [-nx / len * 0.3, 0.9, -nz / len * 0.3], UV, L, false, true);
+      plants.quad(P, [-nx, 0.9, -nz], UV, L, false, true);
     }
   }
 

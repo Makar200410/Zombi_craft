@@ -1,5 +1,6 @@
 // UI root: DOM overlay (#ui) orchestrating HUD, menus, command-mode panels, research tree, toasts.
 import './ui.css';
+import { QUALITY_LEVELS } from '../render/quality.js';
 import { GameState } from '../core/state.js';
 import { h, noiseURL, toggle, clamp, BUILDING_TYPES, resourceIcon } from './dom.js';
 import { Hud } from './hud.js';
@@ -140,7 +141,7 @@ export class UI {
   /** Graphics quality chosen by the player: applied now, remembered, and no longer lowered automatically. */
   setQuality(q) {
     const g = this.game, r = g.renderer;
-    if (!r || !['low', 'medium', 'high'].includes(q)) return;
+    if (!r || !QUALITY_LEVELS.includes(q)) return;
     r.renderScale = 1;
     r.setQuality(q);
     g._qLocked = true;
