@@ -76,7 +76,11 @@ export class CraftPanel {
       for (const design of INSTALLATIONS) this.grid.append(this.rigCard(design));
       this.grid.append(h('div.zc-cr-tip', 'Наведитесь на грунт. ПКМ собирает установку, ЛКМ отменяет. Ресурсы списываются при установке. Добыча идёт на склад. Чтобы проверить работу, нажмите ПКМ по механизму без блока в руке.'));
     }
-    for (const r of RECIPES.filter(r => r.cat === this.cat)) this.grid.append(this.card(r));
+    for (const r of RECIPES.filter(r => r.cat === this.cat)) {
+      const card = this.card(r);
+      card.dataset.recipe = r.id;
+      this.grid.append(card);
+    }
     if (this.cat === 'smelt') this.grid.append(h('div.zc-cr-tip',
       'Руду добывают киркой: ищите камни с бежевыми (железо) и чёрными (уголь) вкраплениями — рядом с деревней лежат рудные валуны, много руды в горах и пещерах. ',
       'Шахта с шахтёрами добывает руду сама, а кузнец в Кузнице переплавляет её автоматически.'));

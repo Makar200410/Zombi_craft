@@ -1,3 +1,4 @@
+import { equipment } from '../art/equipment.js';
 // Small DOM + icon helpers shared by all UI modules.
 import { RESOURCE_LABELS } from '../core/items.js';
 import { getZombieSkin } from '../enemies/skinFallback.js';
@@ -148,7 +149,7 @@ export function itemIcon(id) {
   if (id && id.startsWith('raise_')) return canvasURL(raiseIcon(id.slice(6)));      // the lord of the dead's hotbar
   if (id && id.startsWith('blk_')) return blockIcon(+id.slice(4));          // a block carried in the hotbar
   if (id && id.startsWith('armor_')) return canvasURL(armorIcon(id));
-  return canvasURL(tryArt('getItemSprite', id) || (id === 'blueprint_frame' ? frameIcon() : null) || fallbackIcon('i_' + id, '#6a5a8a', (id || '?')[0].toUpperCase()));
+  return canvasURL(equipment(id) || tryArt('getItemSprite', id) || (id === 'blueprint_frame' ? frameIcon() : null) || fallbackIcon('i_' + id, '#6a5a8a', (id || '?')[0].toUpperCase()));
 }
 const ARMOR_COL = { leather: ['#5a3418', '#8a5a32', '#b88452'], iron: ['#6a6e76', '#c0c4cc', '#f0f2f6'], steel: ['#2a3040', '#5a6272', '#8a94a8'], crystal: ['#3a2080', '#8a70ff', '#d8c8ff'] };
 // 16×16 pixel shapes of the four pieces ('#' main, '+' light, '.' dark outline)

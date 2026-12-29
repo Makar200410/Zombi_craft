@@ -1,3 +1,4 @@
+import { equipment } from './equipment.js';
 // Procedural pixel-art icons: item sprites (also extruded into 3D held items), resource icons,
 // isometric block icons rendered from the atlas, and building icons. All memoized, browser-only,
 // no DOM work at import time.
@@ -448,6 +449,16 @@ const itemCache = new Map();
 export function getItemSprite(itemId) {
   if (itemCache.has(itemId)) return itemCache.get(itemId);
   const p = newSprite();
+  const detail = equipment(itemId);
+  if (detail) {
+    const icon = document.createElement('canvas');
+    icon.width = icon.height = 32;
+    const ctx = icon.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(detail,0,0,32,32);
+    itemCache.set(itemId,icon);
+    return icon;
+  }
   const fn = ITEM_DRAW[itemId];
   if (fn) fn(p);
   else {
