@@ -116,9 +116,9 @@ export class RivalsPanel {
       ...clans.map(clan => {
         const members = [clan.player ? 'ваша деревня' : null, ...clan.towns.map(r => `«${r.name}»`)].filter(Boolean).join(', ');
         return h('div.zc-rv-line', { style: `color:${clan.color}` },
-          `${clan.name}: сила ${Math.round(clan.power)} · ${members}`,
+          `${clan.name}: сила ${Math.round(clan.power)} · территорий ${clan.territory.settlements} · ${members}`,
           h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
-          h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
+          h('div', `Контроль: ${clan.territory.settlements} поселений, вассалов ${clan.territory.vassals} · цель: ${clan.goal.text} · ${clan.goal.progress}%`));
       }),
       ownClan?.goal?.progress >= 100 ? h('div.zc-rv-btns',
         h('button.zc-chipbtn.ui-i' + (ownClan.goal.claimed ? '.off' : '.sel'), {

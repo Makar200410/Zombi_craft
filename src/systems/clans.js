@@ -54,6 +54,13 @@ export function clanCouncilBoon(id, allies = 1, renowned = false) {
   return { label: prefix + 'строительные обозы', resources: { wood: 25 * scale, stone: 25 * scale } };
 }
 
+/** Compact territory facts for the diplomacy screen and network-safe snapshots. */
+export function clanTerritory(towns = [], player = false) {
+  const settlements = towns.length + (player ? 1 : 0);
+  const vassals = towns.filter(town => town?.owner === 'player').length;
+  return { settlements, vassals };
+}
+
 const validSide = (side, townCount) => side === HOME_SIDE || (Number.isInteger(side) && side >= 0 && side < townCount);
 
 /**
