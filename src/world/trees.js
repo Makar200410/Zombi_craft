@@ -52,6 +52,21 @@ export function oak(world, x, y, z, rnd) {
   put(world, x, top + 1, z, B.LEAVES);
 }
 export function birch(world, x, y, z, rnd) {
+  if (world.format >= 6) {
+    const h = 6 + Math.floor(rnd() * 3), lean = rnd() * Math.PI * 2;
+    for (let i = 0; i < h; i++) put(world, x, y+i, z, B.BIRCH_LOG, false);
+    const layers = [1.34, 2.24, 2.12, 1.73, 1.22, .77];
+    for (let j = 0; j < layers.length; j++) {
+      const drift = (j - 1) * .14;
+      for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
+        const r = layers[j] + (rnd() - .5) * .84;
+        if ((a - Math.cos(lean)*drift)**2 + (b - Math.sin(lean)*drift)**2 > r*r) continue;
+        put(world, x+a, y+h+j-2, z+b, B.BIRCH_LEAVES);
+      }
+    }
+    put(world, x, y+h, z, B.BIRCH_LEAVES);
+    return;
+  }
   const h = 5 + Math.floor(rnd() * 3);
   for (let i = 0; i < h; i++) put(world, x, y + i, z, B.BIRCH_LOG, false);
   const top = y + h;
@@ -64,6 +79,22 @@ export function birch(world, x, y, z, rnd) {
   }
 }
 export function spruce(world, x, y, z, rnd) {
+  if (world.format >= 6) {
+    const h = 8 + Math.floor(rnd() * 5);
+    for (let j = 0; j < h; j++) put(world, x, y+j, z, B.SPRUCE_LOG, false);
+    for (let j = 2; j <= h; j++) {
+      // A continuous leader above staggered whorls, with broad lower boughs.
+      const radius = j === h ? .28 : j >= h-2 ? 1.26 + .25*(h-j-1)
+        : 1.02 + (h-j)/(h-2)*1.93 - (j%2)*.66;
+      for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) {
+        if (a || b) {
+          if (Math.hypot(a,b) > radius + (rnd() - .5) * .93) continue;
+        }
+        put(world, x+a, y+j, z+b, B.SPRUCE_LEAVES);
+      }
+    }
+    return;
+  }
   const h = 6 + Math.floor(rnd() * 4);
   for (let i = 0; i < h; i++) put(world, x, y + i, z, B.SPRUCE_LOG, false);
   let r = 2;

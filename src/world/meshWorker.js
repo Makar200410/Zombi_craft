@@ -22,7 +22,8 @@ onmessage = (e) => {
     if (!m.blocks[i]) continue;
     const dx = (i % 3) - 1, dz = ((i / 3) | 0) - 1, k = (cz + dz) * N + (cx + dx);
     const p = pool[i];
-    p.blocks.set(m.blocks[i], 256 * ya); p.light.set(m.light[i], 256 * ya);
+    const pad = i === 4 && m.opts.ultra && m.opts.details ? 14 : 0;
+    p.blocks.set(m.blocks[i], 256 * Math.max(0, ya-pad)); p.light.set(m.light[i], 256 * ya);
     W.cols[k] = p.blocks; W.lcols[k] = p.light;
   }
   const out = meshChunk(W, cx, cz, sy, atlas, m.opts);

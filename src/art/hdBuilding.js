@@ -36,7 +36,11 @@ function log({ name, noise, paint }) {
     if (birch) {
       const v = y + a * 0.026 + b * 0.008;
       const scars = scale(x, v) + 0.4 * fleck(x, v) + 0.19 * b;
-      return paint(bark, 31 * a + 24 * b + 23 * c + 12 * fibre(x, y)
+      // Flaking horizontal lenticels and dark crescent-shaped branch scars.
+      const eye = Math.hypot((x - .32) * 5.7, (v - .37 - .03 * sin(x * 15)) * 14);
+      const line = near(signed(v * 18 + .55 * a), .105) * sat(.4 + 1.9 * b);
+      return paint(bark, 36 * a + 18 * b + 16 * c + 11 * fibre(x, y)
+        - 61 * line - 142 * near(eye - .72, .24) * sat(.7 + 2 * b) - 120 * near(eye, .48)
         - 164 * sat((scars - 0.29) * 6) - 61 * sat((a + b - 0.47) * 5));
     }
     const u = x + a * 0.066 + b * 0.019 + c * 0.009;

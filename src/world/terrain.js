@@ -1,3 +1,4 @@
+import { landmark } from './landmarks.js';
 import { B } from '../core/blocks.js';
 import { Simplex, mulberry32, hash2 } from '../core/rng.js';
 import { TerrainGenV2 } from './terrainV2.js';
@@ -347,6 +348,7 @@ export class TerrainGen extends TerrainGenV2 {
         }
       }
     } finally { setTreeClip(null); }
+    if (world.format >= 6) landmark(this, x0, z0, cols, blocks, idx);
     // ---------------------------------------------------------------- desert pyramids
     if (rnd() < 0.05) {
       const cx = x0 + 8, cz = z0 + 8;

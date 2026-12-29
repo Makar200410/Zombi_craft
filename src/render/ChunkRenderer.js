@@ -47,16 +47,20 @@ export class ChunkRenderer {
     const [cx, cz, sy] = parse(key);
     const w = this.world, H = w.height, N = w.chunksX;
     const ya = Math.max(0, sy * SECTION - 2), yb = Math.min(H - 1, (sy + 1) * SECTION + 1);
+    const opts = this._opts(cx, cz);
     const blocks = [], light = [], transfer = [];
     for (let i = 0; i < 9; i++) {
       const x = cx + (i % 3) - 1, z = cz + ((i / 3) | 0) - 1, k = z * N + x;
       const c = x >= 0 && z >= 0 && x < N && z < N ? w.cols[k] : null;
       if (!c) { blocks.push(null); light.push(null); continue; }
-      const b = c.slice(256 * ya, 256 * (yb + 1)), l = w.lcols[k].slice(256 * ya, 256 * (yb + 1));
+      // Inspect the complete trunk only for the centre column, without
+      // transferring a larger neighbourhood or extra light data.
+      const pad = i === 4 && opts.ultra && opts.details ? 14 : 0;
+      const b = c.slice(256 * Math.max(0, ya-pad), 256 * (yb+1+pad)), l = w.lcols[k].slice(256 * ya, 256 * (yb + 1));
       blocks.push(b); light.push(l); transfer.push(b.buffer, l.buffer);
     }
     this.inflight.set(key, true);
-    this.mesher.postMessage({ t: 'mesh', key, cx, cz, sy, ya, blocks, light, opts: this._opts(cx, cz) }, transfer);
+    this.mesher.postMessage({ t: 'mesh', key, cx, cz, sy, ya, blocks, light, opts }, transfer);
   }
   _opts(cx, cz) {
     const ultra = isUltra(this.game.quality), lowDetail = this.game.quality === 'low';

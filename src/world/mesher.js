@@ -96,6 +96,8 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
     // the underside, keeping isolated hedge blocks and their top faces intact.
     const lift = foliage && get(x, y-1, z) === B.AIR && get(x, y+1, z) === id
       ? .45 + .43 * hash2(x, z, y + 543) : 0;
+    const trunk = trees && (id === B.BIRCH_LOG || id === B.SPRUCE_LOG) ? trees.trunk(id, x, y, z) : null;
+    const leader = foliage && id === B.SPRUCE_LEAVES && get(x,y-1,z) === B.SPRUCE_LOG && !get(x,y+1,z);
     if (trees && id === B.LOG) trees.oak(x, y, z);
     const isLiquid = shape === 3, isLava = id === B.LAVA, isWater = WATER_IDS[id] === 1;
     // water: sloped surface (corner heights like Minecraft) and a flow direction for the animated current
@@ -118,7 +120,13 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         if (LIGHT_BLOCKING[nb]) continue;
         if (f !== 2 && nb !== 0 && SHAPE[nb] === 1 && RENDER[nb] !== 3) continue;
       } else {
-        if (LIGHT_BLOCKING[nb]) continue;
+        // A tapered log no longer occludes a full cell. Keep the soil beneath
+        // it and walls alongside it, including across mesh-section boundaries.
+        if (LIGHT_BLOCKING[nb]) {
+          const beside = F.n[1] === 0;
+          const log = trees && (nb === B.BIRCH_LOG || nb === B.SPRUCE_LOG);
+          if (!(beside && trunk) && !(log && (beside || id !== nb))) continue;
+        }
         if (nb === id && (render === 3 || (render === 2 && !fancyLeaves))) continue;
       }
       // Retain one layer of internal foliage for depth through the cutouts.
@@ -144,6 +152,16 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         let px = x + F.base[0] + F.u[0] * a + F.v[0] * b;
         let py = y + F.base[1] + F.u[1] * a + F.v[1] * b;
         let pz = z + F.base[2] + F.u[2] * a + F.v[2] * b;
+        if (trunk) {
+          const [cx, cz, radius] = trunk[py - y];
+          px = cx + (px - x - .5) * radius * 2;
+          pz = cz + (pz - z - .5) * radius * 2;
+        }
+        if (leader && py > y) {
+          px = x+.5 + (px-x-.5)*.24;
+          pz = z+.5 + (pz-z-.5)*.24;
+          py += .42;
+        }
         if (lift && py === y) py += lift;
         if (isLiquid && py > y + 0.5) py = y + (isWater ? (waterTop ? cornerHeight(get, solidAt, px, y, pz) : 1) : top);
         P[c * 3] = px; P[c * 3 + 1] = py; P[c * 3 + 2] = pz;

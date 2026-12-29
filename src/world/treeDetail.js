@@ -43,13 +43,13 @@ export function treeDetail(solid, plants, uvOf, get, lightAt) {
   }
 
   // Square, tapering limbs. Texture V follows the grain along the wood.
-  function limb(a, b, r0, r1, l) {
+  function limb(a, b, r0, r1, l, bark = 'log_side') {
     const dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2];
     const h = Math.hypot(dx, dz), len = Math.hypot(h, dy);
     const u = [dz/h, 0, -dx/h], v = [-dx*dy/(len*h), h/len, -dz*dy/(len*h)];
     const ring = (p, r) => axes.map(([i,,j]) => p.map((c,k) => c + r * ((i-j)*u[k] + (i+j)*v[k])));
     const start = ring(a, r0), end = ring(b, r1);
-    const [left, top, right, bottom] = uvOf('log_side');
+    const [left, top, right, bottom] = uvOf(bark);
     const tex = uv([left, top, left + (right - left) * r0 * 2, bottom]);
     const lights = [...light(l,.72,0), ...light(l,.72,0), ...light(l,.96,0), ...light(l,.96,0)];
     const normals = [v, u.map(t => -t), v.map(t => -t), u];
@@ -120,5 +120,43 @@ export function treeDetail(solid, plants, uvOf, get, lightAt) {
       tuft(cx - .65, y + height - .58, cz + .26, 1.9, l, r);
     }
   }
-  return { edge, oak };
+  // Taper only trees with roots in soil and a living crown. Timber walls
+  // and detached logs use their full square cross section.
+  function trunk(id, x, y, z) {
+    const pine = id === B.SPRUCE_LOG;
+    const leaf = pine ? B.SPRUCE_LEAVES : B.BIRCH_LEAVES;
+    let base = y, top = y;
+    while (base > y-13 && get(x,base-1,z) === id) base--;
+    while (top < y+13 && get(x,top+1,z) === id) top++;
+    const ground = get(x,base-1,z);
+    if (top-base < 3 || top-base > 12 || get(x,top+1,z) !== leaf ||
+        (ground !== B.GRASS && ground !== B.DIRT && ground !== B.SNOW)) return null;
+    const seed = hash2(x,z,5731) * Math.PI * 2;
+    const ring = i => {
+      const t = (i-base)/(top-base+1), bend = pine ? .08 : .28;
+      const r = (pine ? .36 : .296) - .16 * t + (i === base ? .09 : 0);
+      return [x+.5+Math.sin(seed)*bend*t, z+.5+Math.cos(seed)*bend*t, r];
+    };
+    const low = ring(y), high = ring(y+1);
+    const depth = top-y;
+    if (pine ? y > base+1 && (y-base)%2 === 0 : depth > 0 && depth < 4) {
+      const count = pine ? 5 : 2;
+      for (let j = 0; j < count; j++) {
+        const angle = seed + 2.4*y + j*2*Math.PI/count;
+        const dx = Math.sin(angle), dz = Math.cos(angle);
+        const span = pine ? .72 + 1.87*depth/(top-base) : 1.25 + .85*hash2(x,z,y+j);
+        const [cx,cz] = low, l = lightAt(x+Math.round(dx),y,z+Math.round(dz));
+        const ex = cx+span*dx, ez = cz+span*dz, ey = y + (pine ? .17 : 1.57);
+        const dest = get(Math.floor(ex),Math.floor(ey),Math.floor(ez));
+        if (dest !== B.AIR && !LEAF_BLOCKS.has(dest)) continue;
+        const mid = [cx+.56*span*dx, y+(pine ? .45 : .92), cz+.56*span*dz];
+        limb([cx,y+.37,cz], mid, .14, .095, l, pine ? 'spruce_log_side' : 'birch_log_side');
+        limb(mid, [ex,ey,ez], .10, .05, l, 'spruce_log_side');
+        spray(leaf, ex, ey, ez, dx, pine ? -.48 : -1.18, dz, pine ? 1.6 : 1.14, .58, l, .17);
+        spray(leaf, ex, ey, ez, dz, -.69, -dx, 1.1, .5, l, -.32);
+      }
+    }
+    return [low, high];
+  }
+  return { edge, oak, trunk };
 }
