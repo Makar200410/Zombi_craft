@@ -1,3 +1,4 @@
+import { playBrowserReward } from './browserReward.js';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const VkAds = registerPlugin('VkAds');
@@ -22,6 +23,11 @@ export class VkAdsManager {
     return Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('VkAds');
   }
 
+  get browserReward() {
+    return Capacitor.getPlatform() === 'web' && typeof document !== 'undefined' &&
+      ['https:', 'http:'].includes(location.protocol);
+  }
+
   get rewardCooldownLeftSec() {
     return Math.max(0, Math.ceil((this.lastRewardedAt + REWARD_COOLDOWN - Date.now()) / 1000));
   }
@@ -41,7 +47,7 @@ export class VkAdsManager {
     }
     if (phase === 'failed') {
       console.warn('VK Ads:', ad.kind, detail);
-      if (ad.kind === 'rewarded') this.ui.toast('VK-реклама сейчас недоступна. Попробуйте позже.', 'warn');
+      if (ad.kind === 'rewarded') this.ui.toast(this.browserReward ? 'Не удалось загрузить видео. Попробуйте ещё раз.' : 'VK-реклама сейчас недоступна. Попробуйте позже.', 'warn');
     } else if (ad.kind === 'rewarded') {
       if (!earned) {
         this.ui.toast('Награда выдаётся за полный просмотр видео.', 'info');
@@ -59,6 +65,15 @@ export class VkAdsManager {
     };
     this.pending = ad;
     if (ad.pausedGame) this.game.setPaused(true);
+    if (kind === 'rewarded' && this.browserReward) {
+      this.ui._unlockPointer?.();
+      playBrowserReward(event => {
+        this._onAdState({ ...event, id: ad.id });
+        if (navigator.userActivation?.isActive && !ad.ignoreCooldown && ad.pausedGame && this.game.running && !this.game.paused && !this.ui.menus?.current &&
+            !this.game.isTouch && this.game.mode === 'explore') this.ui._lockPointer?.();
+      });
+      return;
+    }
     this.listener.then(() => VkAds.show({ kind, id: ad.id })).catch(error => {
       this._onAdState({ id: ad.id, phase: 'failed', detail: error.message });
     });
@@ -72,10 +87,10 @@ export class VkAdsManager {
   }
 
   showRewarded(onReward, { ignoreCooldown = false } = {}) {
-    if (this.game.net?.active || !this.hasNativeBridge) {
+    if (this.game.net?.active || (!this.hasNativeBridge && !this.browserReward)) {
       this.ui.toast(this.game.net?.active
         ? 'Видео с наградой доступно в одиночной игре.'
-        : 'Видео с наградой доступно в актуальной Android-версии.', 'info');
+        : 'Видео доступно в браузере и на Android.', 'info');
       return;
     }
     if (this.pending) return;
@@ -84,7 +99,7 @@ export class VkAdsManager {
       this.ui.toast(`Следующий бонус за видео будет доступен через ${cd} сек.`, 'info');
       return;
     }
-    this.ui.toast('Загружаем видео VK…', 'info');
+    if (this.hasNativeBridge) this.ui.toast('Загружаем видео VK…', 'info');
     this._request('rewarded', onReward, ignoreCooldown);
   }
 
@@ -135,7 +150,7 @@ export class VkAdsManager {
     this.ui.menus?.hide?.();
     this.ui.root?.classList.remove('st-dead');
     if (g) g.setPaused(false);
-    if (!g?.isTouch && g?.mode === 'explore') this.ui._lockPointer?.();
+    if (!g?.isTouch && g?.mode === 'explore' && (!this.browserReward || navigator.userActivation?.isActive)) this.ui._lockPointer?.();
   }
 
   /**
@@ -165,7 +180,7 @@ export class VkAdsManager {
       this.ui.menus?.hide?.();
       this.ui.root?.classList.remove('st-dead');
       if (g) g.setPaused(false);
-      if (!g?.isTouch && g?.mode === 'explore') this.ui._lockPointer?.();
+      if (!g?.isTouch && g?.mode === 'explore' && (!this.browserReward || navigator.userActivation?.isActive)) this.ui._lockPointer?.();
       g?.audio?.play?.('level_up', { volume: 1 });
       this.ui.toast('⚡ Вы воскресли с полным здоровьем, 4 сек неуязвимости + 100 золота и 40 кристаллов!', 'good');
     }, { ignoreCooldown: true });

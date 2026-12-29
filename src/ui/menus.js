@@ -517,7 +517,7 @@ export class Menus {
       h('div.zc-death-sub', src ? 'Вас одолела нежить' : 'Деревня ждёт своего героя'),
       h('div.zc-death-timer', 'Автовозрождение у ратуши через ', this.deathCount, ' сек'),
       h('div', { style: 'margin-top:20px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;pointer-events:auto;' },
-        this.btn('⚡ Воскреснуть на месте + 100 золота (Видео)', () => this.ui.vkAds?.claimInstantRevive({ atVillage: false }), 'primary big', glyph('bolt')),
+        this.btn(this.ui.vkAds?.browserReward ? 'Воскреснуть на месте · видео 12 с' : 'Воскреснуть на месте + 100 золота (Видео)', () => this.ui.vkAds?.claimInstantRevive({ atVillage: false }), 'primary big', glyph('bolt'), '+100 золота и 40 кристаллов за полный просмотр'),
         this.btn('🏰 Воскреснуть у деревни (в ратуше)', () => this.ui.vkAds?.respawnAtVillageFree(), 'big', glyph('home'))
       )));
   }

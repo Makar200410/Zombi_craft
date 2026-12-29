@@ -1,0 +1,12 @@
+.zc-promo { width:min(820px,92vw,135vh); max-width:100vw; max-height:96dvh; color:#fff4d8; background:#101c20; padding:0; border:1px solid #ac915c; border-radius:14px; box-shadow:0 14px 72px #000b; font:14px/1.4 system-ui,sans-serif; }
+.zc-promo::backdrop { background:#05090ce8; }
+.zc-promo header,.zc-promo footer { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 16px; }
+.zc-promo button,.zc-promo a { border:1px solid #f2daa96b; border-radius:7px; background:#213035; color:inherit; font:inherit; cursor:pointer; text-decoration:none; padding:6px 12px; }
+.zc-promo a,.zc-promo button:hover { color:#251708; background:#f4cf80; }
+.zc-promo progress,.zc-promo video { display:block; width:100%; }
+.zc-promo progress { height:5px; accent-color:#ffcc70; }
+.zc-promo-stage { position:relative; display:grid; place-items:center; }
+.zc-promo-stage video { max-height:calc(95dvh - 125px); aspect-ratio:16/9; object-fit:cover; background:#000; }
+.zc-promo-stage button { position:absolute; }
+.zc-promo-stage strong { box-sizing:border-box; position:absolute; bottom:0; width:100%; padding:12% 5% 4%; font:700 clamp(19px,3vw,36px) Philosopher,serif; text-shadow:0 2px 8px black; background:linear-gradient(transparent,#06171ced); }
+@media(max-width:540px),(max-height:500px){.zc-promo { font-size:12px; }.zc-promo header,.zc-promo footer {padding:6px 10px;} }
