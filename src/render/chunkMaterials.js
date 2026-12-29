@@ -102,6 +102,11 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.73, 0.79), uWet * open);
   #ifdef ULTRA
     ${vegetationTint}
+    // Amber light along the thin upper edges of blades and fronds.
+    #ifdef VOXEL_PLANT
+      diffuseColor.rgb *= mix(vec3(1.), vec3(1.24, 1.12, .93),
+        open * smoothstep(.12,.75,vLight.w) * green);
+    #endif
   #endif
   // Saturate the pigment before lighting, preserving neutral snow, specular
   // highlights and the darkness of caves. Boost lime tips in the high range.
@@ -150,7 +155,7 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   #ifdef ULTRA
     ${water ? waterLighting : surfaceLighting}
     #if defined(VOXEL_PLANT)
-      float rim = (uVibrance - 1.) * pow(max(0., dot(-eye, uSunDir)), 3.);
+      float rim = (.46 + .5 * (uVibrance - 1.)) * pow(max(0., dot(-eye, uSunDir)), 3.);
       totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, .84, .24) * rim * transmission * sky * uSunPower;
     #endif
   #endif

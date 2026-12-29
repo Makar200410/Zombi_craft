@@ -13,6 +13,15 @@ export const detailNormal = /* glsl */`
   vec4 surface = textureGrad(normalMap, coord, dx, dy);
   vec3 relief = surface.xyz * 2.0 - 1.0;
   relief.xy *= (1.0 - snow * 0.8) * (1.0 - smoothstep(10.0, 38.0, vViewPosition.z));
+  // Use a second scale of the same face's relief at arm's length.
+  // A neighbour tap follows the original atlas gradients and stays in the gutter.
+  if (vViewPosition.z < 8.) {
+    vec2 d = vec2(1.0 / dim.x, 0.);
+    vec2 nearby = textureGrad(normalMap, coord + d, dx, dy).xy +
+                  textureGrad(normalMap, coord + d.yx, dx, dy).xy - 1.;
+    float fine = .2 * (1. - smoothstep(2., 8., vViewPosition.z)) * (1. - snow);
+    relief.xy += (relief.xy - nearby) * fine;
+  }
   normal = normalize(tbn * relief);
 `;
 

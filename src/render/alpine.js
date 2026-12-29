@@ -14,9 +14,12 @@ export const alpineColour = /* glsl */`
     float grain = texture2D(uRelief, p * .12 + vFarPos.y * .065).r - .5;
     float roughness = ribs * .84 + crack * .57 + grain * .43;
     diffuseColor.rgb *= clamp(.86 + roughness * 2.7, .36, 1.46);
-    vec3 slate = vec3(.123, .135, .145) * clamp(.86 + roughness * 3.9, .18, 2.2);
+    vec3 slate = vec3(.092, .109, .133) * clamp(.86 + roughness * 3.9, .18, 2.2);
     float steep = 1.0 - clamp(vIncline, .0, 1.);
-    float line = altitude - 32. - steep * 20. + ribs * 54. + crack * 29. + grain * 12.;
+    // Narrow fissures break the snow line and expose slate in the gullies.
+    float gully = 1. - smoothstep(.0, .042, abs(ribs - .06 + .21 * grain));
+    slate *= 1. - .43 * gully;
+    float line = altitude - gully * 7. - 32. - steep * 20. + ribs * 54. + crack * 29. + grain * 12.;
     float snow = smoothstep(-2., 1., line);
     vec3 glacier = mix(vec3(.50, .61, .73), vec3(1.), smoothstep(-.4, .13, roughness));
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(slate, glacier, snow), rock);

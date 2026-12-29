@@ -77,6 +77,9 @@ const composite = /* glsl */`
   uniform sampler2D tDiffuse, tField;
   uniform vec3 uSource, uRadiance, uMist;
   uniform float uDay, uSurface;
+  uniform mat4 uViewToWorld;
+  uniform sampler2D tCloud;
+  uniform float uSea, uDrift, uWeather;
   vec2 field(float z) {
     // Bilateral upsampling keeps foreground edges clear of distant haze.
     vec2 size = vec2(textureSize(tField, 0));
@@ -101,8 +104,22 @@ const composite = /* glsl */`
       float front = clamp(dot(normalize(ray), uSource), 0.0, 1.0);
       if (z < uNearFar.y * .999) {
         float dist = length(ray) * z;
-        float haze = 1.0 - exp(-max(0.0, dist - 9.0) * 0.00091);
-        rgb = mix(rgb, uMist, haze * .81 * uSurface);
+        // Reconstruct world height from depth for both the playable chunks and
+        // the far mesh. Cool haze settles in low passes and thins over crests.
+        float haze = 1.0 - exp(-max(0.0, dist - 12.0) * .00083);
+        if (dist > 40.0 && uSurface > .01) {
+          vec3 p = (uViewToWorld * vec4(ray * z, 1.)).xyz;
+          vec2 uv = (p.xz - vec2(uDrift, .35 * uDrift)) / 620.;
+          float drift = texture2D(tCloud, uv).r - .5;
+          float banks = texture2D(tCloud, uv * 2.8 + p.y * .002).r - .5;
+          float altitude = p.y - uSea - 12. - 34. * drift - 14. * banks;
+          float valley = exp(-.0038 * altitude * altitude);
+          float mist = valley * smoothstep(44., 168., dist) * (.21 + .22 * uWeather);
+          vec3 cool = mix(vec3(.56,.73,.92), vec3(1.11,1.01,.87), pow(front, 6.));
+          rgb = mix(rgb, uMist * cool, mist * uSurface);
+          haze *= mix(.72, 1.03, smoothstep(140., 700., dist));
+        }
+        rgb = mix(rgb, uMist, haze * .74 * uSurface);
       }
       // Forward scattering is strongest at grazing angles, looking into the sun.
       rgb += uRadiance * light.y * (.003 + .055 * pow(front, 7.0) + .096 * pow(front, 40.0));
@@ -130,6 +147,8 @@ export class AirLightPass extends ShaderPass {
         tDiffuse: { value: null }, tDepth: { value: null }, tField: { value: null },
         uTan: { value: new THREE.Vector2() }, uNearFar: { value: new THREE.Vector2() },
         uSource: { value: new THREE.Vector3() }, uRadiance: { value: new THREE.Color() },
+        uViewToWorld: { value: new THREE.Matrix4() }, tCloud: { value: null },
+        uSea: { value: 0 }, uDrift: { value: 0 }, uWeather: { value: 0 },
         uMist: { value: new THREE.Color() }, uSurface: { value: 1 }, uDay: { value: 1 },
       },
     });
@@ -156,6 +175,11 @@ export class AirLightPass extends ShaderPass {
     u.uNearFar.value.set(camera.near, camera.far);
     const proj = camera.projectionMatrixInverse.elements;
     u.uTan.value.set(proj[0], proj[5]);
+    u.uViewToWorld.value.copy(camera.matrixWorld);
+    u.tCloud.value = this.view.sky.atmosphere.uniforms.uNoise.value;
+    u.uSea.value = game.world?.sea ?? 20;
+    u.uDrift.value = game.time * .51;
+    u.uWeather.value = game.weather?.fog || 0;
     u.uMist.value.copy(scene.fog.color);
     u.uSurface.value = 1 - this.view._cave;
     u.uDay.value = 1 - game.state.nightFactor * .55;

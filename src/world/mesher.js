@@ -224,6 +224,10 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       const mx = x + 0.5 + offset * (hash2(x, z, 452) * 2 - 1);
       const mz = z + 0.5 + offset * (hash2(x, z, 451) * 2 - 1);
       addCross(mx, y, mz, dx * radius, dz * radius, h, t, l);
+      if (tuft && opts.leafDetail === 2 && scale > .58) {
+        // One outlying fan breaks up regular X silhouettes on the highest preset.
+        addCross(mx + .23 * dz, y, mz - .23 * dx, (dx+dz)*.16, (dz-dx)*.16, h*.78, uvOf('meadow'), l);
+      }
       // Low blades between clumps soften the gaps without adding harvestable blocks.
       if (id === B.TALL_GRASS && !tuft) {
         addCross(x + .5 - dz * .29, y, z + .5 + dx * .29, (dx + dz) * .27, (dz - dx) * .27,
