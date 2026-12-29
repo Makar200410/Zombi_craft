@@ -1,8 +1,11 @@
 // Crafting window: smelting queue + recipe cards per category. Opened by the «Крафт» button, the I key,
 // or by using a workbench / furnace / iron block / arcane table in the world (then filtered to that station).
 import { RECIPES, RECIPE_CATS, STATIONS } from '../systems/crafting.js';
+import { INSTALLATIONS, unavailable } from '../systems/installations.js';
+import { BLOCKS } from '../core/blocks.js';
+import { AGES } from '../systems/ages.js';
 import { ITEMS } from '../core/items.js';
-import { h, img, glyph, glyphImg, resourceIcon, itemIcon, costRow, clear, toggle, dragScroll } from './dom.js';
+import { h, img, glyph, glyphImg, resourceIcon, itemIcon, costRow, blockIcon, clear, toggle, dragScroll } from './dom.js';
 
 const STATION_CAT = { furnace: 'smelt', anvil: 'weapons', arcane: 'magic', workbench: 'tools', factory: 'weapons' };
 
@@ -15,7 +18,7 @@ export class CraftPanel {
     this.stationsEl = h('div.zc-cr-stations');
     this.queueEl = h('div.zc-cr-queue');
     this.cats = h('div.zc-cats.zc-cr-cats');
-    for (const [id, name] of RECIPE_CATS) this.cats.append(h('button.zc-chipbtn.ui-i', { 'data-cat': id, onclick: () => { this.cat = id; this.ui.click(); this.render(); } }, name));
+    for (const [id, name] of [...RECIPE_CATS.slice(0,1), ['rigs', 'Установки'], ...RECIPE_CATS.slice(1)]) this.cats.append(h('button.zc-chipbtn.ui-i', { 'data-cat': id, onclick: () => { this.cat = id; this.ui.click(); this.render(); } }, name));
     this.grid = h('div.zc-cr-grid');
     dragScroll(this.grid, { x: false, y: true });
     this.grid.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
@@ -68,11 +71,38 @@ export class CraftPanel {
     this.renderQueue();
     const sc = this.grid.scrollTop;
     clear(this.grid);
+    toggle(this.grid, 'rigs', this.cat === 'rigs');
+    if (this.cat === 'rigs') {
+      for (const design of INSTALLATIONS) this.grid.append(this.rigCard(design));
+      this.grid.append(h('div.zc-cr-tip', 'Наведитесь на грунт. ПКМ собирает установку, ЛКМ отменяет. Ресурсы списываются при установке. Добыча идёт на склад. Чтобы проверить работу, нажмите ПКМ по механизму без блока в руке.'));
+    }
     for (const r of RECIPES.filter(r => r.cat === this.cat)) this.grid.append(this.card(r));
     if (this.cat === 'smelt') this.grid.append(h('div.zc-cr-tip',
       'Руду добывают киркой: ищите камни с бежевыми (железо) и чёрными (уголь) вкраплениями — рядом с деревней лежат рудные валуны, много руды в горах и пещерах. ',
       'Шахта с шахтёрами добывает руду сама, а кузнец в Кузнице переплавляет её автоматически.'));
     this.grid.scrollTop = sc;
+  }
+  rigCard(design) {
+    const g = this.game, error = unavailable(g, design);
+    const parts = h('div.zc-rig-parts');
+    for (const [id, count] of design.counts) {
+      parts.append(h('span', { title: BLOCKS[id].label }, img(blockIcon(id)), '×' + count));
+    }
+    const choose = () => {
+      if (unavailable(g, design)) { this.render(); return; }
+      this.close();
+      g.setMode('explore');
+      g.player.installation = design;
+      if (!g.isTouch) this.ui._lockPointer();
+      this.ui.toast(design.name + ' · Наведитесь на землю. ПКМ — собрать, ЛКМ — отмена', 'info');
+    };
+    return h('div.zc-cr-card.zc-panel' + (error ? '' : '.ok'),
+      h('div.zc-cr-top', h('div.zc-cr-ico', img(blockIcon(design.icon))),
+        h('div.zc-cr-name', design.name, h('div.zc-cr-stats', AGES[design.age].name))),
+      h('div.zc-cr-out', design.power), parts,
+      h('div.zc-cr-desc', design.description), costRow(g.state, design.cost),
+      error ? h('div.zc-cr-status.lock', img(glyph('lock')), error) : null,
+      h('div.zc-cr-actions', h('button.zc-btn.primary.small.ui-i', { disabled: !!error, onclick: choose }, h('span.zc-btn-lbl', 'Выбрать место'))));
   }
   card(r) {
     const cr = this.game.crafting, st = this.game.state;

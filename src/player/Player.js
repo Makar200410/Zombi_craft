@@ -1,5 +1,6 @@
 // The hero: first/third-person movement, hotbar, mining/placing, weapons & spells, death/respawn.
 import * as THREE from 'three';
+import { planInstallation, assemble } from '../systems/installations.js';
 import { STATIONS } from '../systems/crafting.js';
 import { B as _B, WATER_IDS } from '../core/blocks.js';
 const STATION_OF_BLOCK = { [_B.WORKBENCH]: 'workbench', [_B.FURNACE]: 'furnace', [_B.IRON_BLOCK]: 'anvil', [_B.ARCANE_TABLE]: 'arcane' };
@@ -89,6 +90,7 @@ export class Player extends Entity {
   get itemId() { return this.hotbar[this.selected] || null; }
 
   selectSlot(i) {
+    this.installation = null;
     const n = this.hotbar.length;
     if (!n) return;
     i = ((i % n) + n) % n;
@@ -182,6 +184,7 @@ export class Player extends Entity {
 
   // ------------------------------------------------------------------ lifecycle
   onNewGame() {
+    this.installation = null; this._rigClick = false;
     this.hotbar = [...DEFAULT_HOTBAR];
     this.armor = {}; this._armorLook?.();
     this.selected = 0;
@@ -242,6 +245,7 @@ export class Player extends Entity {
   }
 
   respawn() {
+    this.installation = null; this._rigClick = false;
     this.revive();
     this.position.copy(this.findSpawn());
     this.velocity.set(0, 0, 0);
@@ -346,6 +350,7 @@ export class Player extends Entity {
     };
   }
   deserialize(o = {}) {
+    this.installation = null; this._rigClick = false;
     this.revive();
     this.invuln = 1;
     if (Array.isArray(o.pos)) this.position.set(o.pos[0], o.pos[1], o.pos[2]);
@@ -555,6 +560,23 @@ export class Player extends Entity {
     const ent = g.entities.raycast(rayO, fwd, hit ? hit.dist : REACH, e => e !== this && !e.dead && e.kind !== 'projectile');
     this.target.block = hit && !ent ? hit : (hit && ent && hit.dist < ent.dist ? hit : null);
     this.target.entity = ent ? ent.entity : null;
+
+    // A rig is previewed as one assembly. Consume the click until release so
+    // the held tool cannot also mine, fire or place a block underneath it.
+    if (this.installation || (this._rigClick && (a.primary || a.secondary))) {
+      this.mining = false; this.charge = 0; this.target.place = null;
+      const design = this.installation;
+      this.cursor.update(dt, this.target.block, null);
+      if (!design) return;
+      if (pressP || pressS) {
+        const error = pressS ? assemble(g, design, this.target.block) : '';
+        if (!error) { this.installation = null; this._rigClick = true; }
+        g.bus.emit('toast', { text: error || (pressP ? 'Сборка отменена' : 'Готово! ' + design.name + ' · ПКМ для проверки привода'), kind: error ? 'bad' : 'info' });
+      }
+      if (this.installation) this.cursor.showRig(planInstallation(g, design, this.target.block));
+      return;
+    }
+    this._rigClick = false;
 
     // placement preview for a block in hand
     let ghost = null;

@@ -56,15 +56,41 @@ export class BlockCursor {
     scene.add(this.ghost);
     this.ghostEdge = new THREE.Mesh(outlineGeometry(0.014, 0.003), new THREE.MeshBasicMaterial({ color: 0xbfffff, transparent: true, opacity: 0.5, depthWrite: false }));
     this.ghostEdge.renderOrder = 3; this.ghost.add(this.ghostEdge); this.ghostEdge.position.set(-0.5, -0.5, -0.5);
+    this.rig = new THREE.Group();
+    scene.add(this.rig);
     this.ghostBlock = -1;
     this.t = 0;
   }
 
-  hide() { this.outline.visible = this.tint.visible = this.crack.visible = this.ghost.visible = false; }
+  showRig({ parts, error }) {
+    this.rig.visible = true;
+    this.ghost.material.color.set(error ? 0xff4444 : 0x95ffb0);
+    this.ghost.material.opacity = .63;
+    this.ghostEdge.material.color.set(error ? 0xff5050 : 0x95ffb0);
+    while (this.rig.children.length < parts.length) {
+      const box = this.ghost.clone();
+      box.geometry = new THREE.BoxGeometry();
+      this.rig.add(box);
+    }
+    this.rig.children.forEach((box, i) => {
+      const part = parts[i];
+      box.visible = !!part;
+      if (!part) return;
+      box.position.set(part.x + .5, part.y + .5, part.z + .5);
+      if (box.blockId !== part.id) {
+        box.geometry = this._resetBox(box.geometry, 1);
+        setBoxUV(box.geometry, this.game.atlas, BLOCKS[part.id].tiles);
+        box.blockId = part.id;
+      }
+    });
+  }
+
+  hide() { this.rig.visible = this.outline.visible = this.tint.visible = this.crack.visible = this.ghost.visible = false; }
 
   /** hit = world.raycast result or null; ghost = {x,y,z,id,ok} or null */
   update(dt, hit, ghost) {
     this.t += dt;
+    this.rig.visible = false;
     const w = this.game.world;
     if (!hit) { this.outline.visible = this.tint.visible = this.crack.visible = false; }
     else {
