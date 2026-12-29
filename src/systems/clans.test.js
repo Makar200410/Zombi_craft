@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal, HOME_SIDE } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanDoctrine, clanFrontier, clanGoal, clanTerritory, HOME_SIDE } from './clans.js';
 
 test('alliances form transitive strategic clans', () => {
   assert.deepEqual(allianceComponents(4, ['0:P', '0:2', '1:3']), [
@@ -59,6 +59,21 @@ test('clan council supplies match the doctrine and cap large alliances', () => {
   assert.deepEqual(clanCouncilBoon('builders', 2, true), {
     label: 'усиленные строительные обозы', resources: { wood: 100, stone: 100 },
   });
+});
+
+test('territory summary counts the home settlement and player vassals', () => {
+  assert.deepEqual(clanTerritory([
+    { owner: 'player' }, { owner: null }, { owner: 'player' },
+  ], true), { settlements: 4, vassals: 2 });
+  assert.deepEqual(clanTerritory([{ owner: 2 }], false), { settlements: 1, vassals: 0 });
+});
+
+test('clan frontier counts distinct hostile blocs only once', () => {
+  const clans = [{ members: ['P', 0] }, { members: [1, 2] }, { members: [3] }];
+  const wars = new Set(['0:1', '0:2', '1:3']);
+  const hostile = (a, b) => wars.has([a, b].sort((x, y) => String(x).localeCompare(String(y))).join(':'));
+  assert.equal(clanFrontier(['P', 0], clans, hostile), 1);
+  assert.equal(clanFrontier([1, 2], clans, hostile), 2);
 });
 
 test('AI avoids indirect allies but can attack after the pact breaks', async t => {

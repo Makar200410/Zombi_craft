@@ -87,6 +87,8 @@ export class RivalsPanel {
       if (t.clan) this.body.append(h('div.zc-rv-town', { style: `border-left-color:${t.color}` },
         h('div.zc-rv-head', h('b', `Доктрина: ${t.clan.name}`), h('span.zc-rv-st', `${t.clan.goal.progress}%`)),
         h('div.zc-rv-line', t.clan.bonus),
+        h('div.zc-rv-line', `Контроль: ${t.clan.territory?.settlements ?? 1} поселений · вассалов ${t.clan.territory?.vassals ?? 0}`),
+        h('div.zc-rv-line', `Фронт: ${t.clan.frontier ?? 0} враждебных кланов`),
         h('div.zc-rv-line', `Общая цель: ${t.clan.goal.text}`)));
       this.body.append(...this.ui.siege.diplomacy(t));
       return;
@@ -111,14 +113,14 @@ export class RivalsPanel {
     const councilGoods = Object.entries(ownClan?.council?.resources || {}).map(([key, amount]) => `${RESOURCE_LABELS[key] || key} +${amount}`).join(', ');
     this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#9fe3a0' },
       h('div.zc-rv-head', h('b', 'Кланы и баланс сил'), h('span.zc-rv-st', `${clans.length} кланов`)),
-      h('div.zc-rv-line', 'Союзники и вассалы образуют общий стратегический блок. Его суммарная сила сдерживает соседей от нападения.'),
+      h('div.zc-rv-line', 'Союзники и вассалы образуют общий стратегический блок. Его суммарная сила сдерживает соседей от нападения; фронт показывает, со сколькими враждебными блоками он столкнулся.'),
       h('div.zc-rv-line', 'На рассвете богатейшая деревня ИИ может пополнить казну беднейшей до 100. Она отдаёт до 10% богатства и оставляет себе минимум 100.'),
       ...clans.map(clan => {
         const members = [clan.player ? 'ваша деревня' : null, ...clan.towns.map(r => `«${r.name}»`)].filter(Boolean).join(', ');
         return h('div.zc-rv-line', { style: `color:${clan.color}` },
-          `${clan.name}: сила ${Math.round(clan.power)} · ${members}`,
+          `${clan.name}: сила ${Math.round(clan.power)} · территорий ${clan.territory.settlements} · фронт ${clan.frontier} · ${members}`,
           h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
-          h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
+          h('div', `Контроль: ${clan.territory.settlements} поселений, вассалов ${clan.territory.vassals} · цель: ${clan.goal.text} · ${clan.goal.progress}%`));
       }),
       ownClan?.goal?.progress >= 100 ? h('div.zc-rv-btns',
         h('button.zc-chipbtn.ui-i' + (ownClan.goal.claimed ? '.off' : '.sel'), {

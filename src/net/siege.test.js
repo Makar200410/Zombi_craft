@@ -5,7 +5,10 @@ import { clanDoctrine } from '../systems/clans.js';
 
 function rulerSiege(doctrine) {
   const town = { i: 1, built: 0, tier: 1, pop: 10, drive: 1, hall: 1 };
-  const clan = { members: [1], doctrine, goal: { text: 'Общая цель', progress: 42 } };
+  const clan = {
+    members: [1], doctrine, goal: { text: 'Общая цель', progress: 42 },
+    territory: { settlements: 2, vassals: 1 }, frontier: 3,
+  };
   const rivals = {
     _plan: () => [{ type: 'house' }],
     _eligible: () => 1,
@@ -29,6 +32,8 @@ test('ruler income and clan briefing include the active doctrine', () => {
     name: 'Торговая лига',
     bonus: 'Богатство деревень растёт на 20% быстрее.',
     goal: { text: 'Общая цель', progress: 42 },
+    territory: { settlements: 2, vassals: 1 },
+    frontier: 3,
   });
 });
 
