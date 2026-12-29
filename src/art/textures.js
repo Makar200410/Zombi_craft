@@ -26,11 +26,13 @@ import {
 
 export const TILE_SIZE = 32;
 const S = TILE_SIZE;
-const GUT = FACE / 16;
+// Both atlases share face coordinates. Only the original icon tiles are 32px.
+export { FACE };
+export const GUT = FACE / 16;
 const CELL = FACE + GUT * 2;
 
 // Cross-shaped sprite tiles (gutter = clamped edge, not wrapped)
-const SPRITES = new Set(['wheat_0', 'wheat_1', 'wheat_2', 'wheat_3', 'torch', 'tall_grass', 'flower_red',
+export const SPRITES = new Set(['wheat_0', 'wheat_1', 'wheat_2', 'wheat_3', 'torch', 'tall_grass', 'flower_red',
   'flower_yellow', 'mushroom', 'dead_bush', 'glow_mushroom', 'reeds', 'cobweb']);
 
 // ------------------------------------------------------------------ palettes (dark -> light, hue shifted)

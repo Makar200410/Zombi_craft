@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CHUNK, SECTION } from '../world/World.js';
 import { meshChunk } from '../world/mesher.js';
 import { TILE_NAMES } from '../core/blocks.js';
-import { createChunkMaterials } from './chunkMaterials.js';
+import { createChunkMaterials, setChunkQuality } from './chunkMaterials.js';
 
 const KINDS = ['solid', 'plants', 'water', 'glass'];
 // sections no sky light reaches (deep caves) are drawn only when the camera is about this close to them vertically
@@ -20,6 +20,7 @@ export class ChunkRenderer {
     this.group.name = 'chunks';
     this.meshes = new Map();   // 'cx,cz,sy' -> {solid, plants, water, glass, sky, y0, y1}
     this.materials = createChunkMaterials(game.atlas.texture);
+    setChunkQuality(this.materials, game.quality);
     this._minH = new Map();    // chunk -> lowest surface height in it
     game.scene.add(this.group);
     game.bus?.on('chunk:generated', ({ cx, cz }) => this._minH.delete(cx + ',' + cz));
@@ -56,7 +57,7 @@ export class ChunkRenderer {
     this.inflight.set(key, true);
     this.mesher.postMessage({ t: 'mesh', key, cx, cz, sy, ya, blocks, light, opts: this._opts() }, transfer);
   }
-  _opts() { return { fancyLeaves: this.game.quality !== 'low', lowDetail: this.game.quality === 'low' }; }
+  _opts() { return { ultra: this.game.quality === 'ultra', fancyLeaves: this.game.quality !== 'low', lowDetail: this.game.quality === 'low' }; }
   /** Lowest surface in a chunk: sections well below it are underground. */
   minSurface(cx, cz) {
     const k = cx + ',' + cz;
@@ -150,6 +151,23 @@ export class ChunkRenderer {
     const vis = this._visible(key, slot);
     for (const kind of KINDS) if (slot[kind]) slot[kind].visible = vis;
   }
+  /** Radius covered by real surface meshes. At startup and after a teleport this
+   * can be much smaller than the draw distance while workers fill the outer ring. */
+  surfaceReach(x, z, limit) {
+    const w = this.world;
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+    const r = Math.ceil(limit / CHUNK) + 1;
+    let distanceSq = (limit + 12) ** 2;
+    for (let j = cz - r; j <= cz + r; j++) for (let i = cx - r; i <= cx + r; i++) {
+      const d = hdist(i, j, x, z);
+      if (d >= distanceSq) continue;
+      const h = w.heightAt(i * CHUNK + 8, j * CHUNK + 8);
+      const slot = this.meshes.get(i + ',' + j + ',' + Math.floor(Math.max(h, w.sea) / SECTION));
+      if (!slot?.solid?.visible && !slot?.water?.visible) distanceSq = d;
+    }
+    // Half a chunk diagonal plus room for the low-detail mesh to dip under the edge.
+    return Math.max(10, Math.sqrt(distanceSq) - 12);
+  }
   /** Hide sections inside the fog or deep below / above the camera (big win on phones). */
   cullDistant() {
     for (const [key, slot] of this.meshes) this._applyVis(key, slot);
@@ -219,8 +237,19 @@ export class ChunkRenderer {
       if (performance.now() - t0 > 6) break;
     }
   }
-  setShadows(on) {
-    for (const slot of this.meshes.values()) for (const kind of ['solid', 'plants']) if (slot[kind]) { slot[kind].castShadow = on; slot[kind].receiveShadow = on; }
+  setQuality(q) {
+    setChunkQuality(this.materials, q);
+    const on = q !== 'low';
+    for (const [key, slot] of this.meshes) {
+      this.world.dirty.add(key);
+      for (const kind of KINDS) if (slot[kind]) {
+        slot[kind].receiveShadow = on;
+        slot[kind].castShadow = on && (kind === 'solid' || kind === 'plants');
+      }
+    }
+    // A worker may have built an old-quality section which has never been displayed.
+    for (const key of this.inflight.keys()) this.world.dirty.add(key);
+    for (const result of this.ready) this.world.dirty.add(result.key);
   }
 }
 function parse(key) {

@@ -4,6 +4,10 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
+import { AirLightPass } from './AirLightPass.js';
+import { CHUNK } from '../world/World.js';
+import { QUALITY, viewChunks } from './quality.js';
 import { Sky } from './Sky.js';
 import { HAZE } from './FarTerrain.js';
 import { worldUniforms } from './chunkMaterials.js';
@@ -31,22 +35,17 @@ export class Renderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
-    this.renderer.shadowMap.enabled = q !== 'low';
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.id = 'game-canvas';
     canvasParent.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.08, 800);
-    this.scene.fog = new THREE.Fog(0xb4d6fb, 40, q === 'low' ? 64 : q === 'medium' ? 100 : 130);
-    this.fogFar = this.scene.fog.far;
+    this.scene.fog = new THREE.Fog(0xb4d6fb, 40, this.fogFar);
 
     this.hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5b4a3a, 0.8);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xfff6e8, 2.5);
-    this.sun.castShadow = q !== 'low';
-    const sm = q === 'high' ? 2048 : 1024;
-    this.sun.shadow.mapSize.set(sm, sm);
     const sc = this.sun.shadow.camera;
     sc.left = -48; sc.right = 48; sc.top = 48; sc.bottom = -48; sc.near = 1; sc.far = 260;
     this.sun.shadow.bias = -0.0006;
@@ -55,6 +54,15 @@ export class Renderer {
     this.moon = new THREE.DirectionalLight(0x8fa8ff, 0.2);
     this.scene.add(this.moon, this.moon.target);
 
+    // A single two-cascade atlas follows the sun by day and the moon at night.
+    this.keyLight = new SunLight();
+    this.keyLight.castShadow = true;
+    const shadow = this.keyLight.shadow;
+    shadow.camera.far = 120;
+    shadow.normalBias = 0.04;
+    shadow.bias = -0.00018;
+    shadow.radius = 1.55;
+    this.scene.add(this.keyLight);
     this.sky = new Sky(this.scene);
     this.shadowFocus = new THREE.Vector3();
     this.sunDir = new THREE.Vector3();
@@ -63,22 +71,33 @@ export class Renderer {
 
     this.composer = null;
     this.renderScale = 1;
-    if (q === 'high') this.enableBloom();
-    this.resize();
+    this.setQuality(q);
     addEventListener('resize', () => this.resize());
     try { new ResizeObserver(() => this.resize()).observe(this.renderer.domElement); } catch (e) { /* old browsers */ }
     addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
   }
+  get chunks() { return viewChunks(this.game.quality, this.game.settings?.viewChunks, this.game.isTouch); }
+  get fogFar() { return CHUNK * this.chunks; }
   get domElement() { return this.renderer.domElement; }
 
-  enableBloom() {
-    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(this.renderer, rt);
+  enableBloom(ultra) {
+    const r = this.renderer;
+    if (!r.extensions.has('EXT_color_buffer_float') && !r.extensions.has('EXT_color_buffer_half_float')) return;
+    const gl = r.getContext();
+    const samples = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
+    const size = r.getSize(new THREE.Vector2());
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.composer = new EffectComposer(r, rt);
+    // Only the first buffer holds geometry. The two swapping passes (lighting and
+    // output) restore this order every frame. Bloom only needs colour.
+    const sceneTarget = this.composer.readBuffer;
+    sceneTarget.depthBuffer = true;
+    sceneTarget.samples = samples.find(n => n <= 4) || 0;
+    if (ultra) sceneTarget.depthTexture = new THREE.DepthTexture(size.x, size.y);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // Some Windows (Direct3D) drivers leave stray NaN/Inf pixels in the half-float scene buffer; the bloom
     // blur spreads each one into a black square. Scrub them before bloom sees the image.
-    this.composer.addPass(new ShaderPass({
+    this.composer.addPass(ultra ? new AirLightPass(this) : new ShaderPass({
       uniforms: { tDiffuse: { value: null } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
@@ -88,27 +107,36 @@ export class Renderer {
           gl_FragColor = clamp(c, 0.0, 32.0);
         }`,
     }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.5, 0.92);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.5, ultra ? 1.08 : 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
 
   setQuality(q) {
-    this.game.quality = q;
-    const r = this.renderer;
-    r.shadowMap.enabled = q !== 'low';
-    this.sun.castShadow = q !== 'low';
-    const sm = q === 'high' ? 2048 : 1024;
-    if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
-    this.sun.shadow.mapSize.set(sm, sm);
-    r.shadowMap.type = THREE.PCFShadowMap;
-    if (q === 'high' && !this.composer) this.enableBloom();
-    if (q !== 'high' && this.composer) { this.composer.dispose?.(); this.composer = null; }
-    this.scene.fog.far = this.fogFar = q === 'low' ? 64 : q === 'medium' ? 100 : 130;
-    // chunk meshes depend on quality (grass density / fancy leaves): rebuild them gradually
-    if (this.game.world && this.game.chunkRenderer) for (const k of this.game.chunkRenderer.meshes.keys()) this.game.world.dirty.add(k);
-    this.game.chunkRenderer?.setShadows(q !== 'low');
-    this.scene.traverse(o => { if (o.material) { const m = Array.isArray(o.material) ? o.material : [o.material]; m.forEach(mm => mm.needsUpdate = true); } });
+    if (q === this._quality) { this.resize(); return; }
+    this.game.quality = this._quality = q;
+    const r = this.renderer, config = QUALITY[q], ultra = q === 'ultra';
+    this.sky.setQuality(q);
+    r.shadowMap.enabled = config.shadow > 0;
+    this.sun.visible = this.moon.visible = !ultra;
+    this.keyLight.visible = ultra;
+    for (const { shadow } of [this.sun, this.keyLight]) {
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
+    if (ultra) {
+      const size = Math.min(config.shadow, this.game.isTouch ? 2048 : Infinity, r.capabilities.maxTextureSize >> 1);
+      this.keyLight.shadow.mapSize.set(size, size);
+    } else if (config.shadow) this.sun.shadow.mapSize.set(config.shadow, config.shadow);
+
+    if (this.composer) {
+      for (const pass of this.composer.passes) pass.dispose();
+      this.composer.dispose();
+      this.composer = this.bloom = null;
+    }
+    if (config.bloom) this.enableBloom(ultra);
+    this.scene.fog.far = this.fogFar;
+    this.game.chunkRenderer?.setQuality(q);
     this.resize();
   }
 
@@ -122,6 +150,8 @@ export class Renderer {
     // so a missed resize event can never leave it stuck at an old, narrower width
     const el = this.renderer.domElement;
     const W = Math.max(1, Math.round(el.clientWidth || innerWidth)), H = Math.max(1, Math.round(el.clientHeight || innerHeight));
+    // Bound multisample memory on high-DPI phones and desktop screens beyond 4K.
+    if (q === 'ultra') pr = Math.min(pr, Math.sqrt((touch ? 2600000 : 8400000) / (W * H)));
     this._size = W + 'x' + H + '@' + pr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(W, H, false);
@@ -162,6 +192,14 @@ export class Renderer {
     const c = this._c;
     for (const k of ['top', 'horizon', 'bottom', 'fog', 'sun', 'cloud']) c[k].copy(a[k]).lerp(b[k], f);
     const night = st.nightFactor;
+    if (this.keyLight.visible) {
+      // Hold the warm colours of the low sun longer than the direct linear blend.
+      const elevation = Math.sin((t - 0.25) * Math.PI * 2);
+      const gold = 1 - THREE.MathUtils.smoothstep(elevation, .09, .52);
+      c.sun.g *= 1 - gold * .34;
+      c.sun.b *= 1 - gold * .71;
+      c.cloud.b *= 1 - gold * (1 - night) * .35;
+    }
     // weather: overcast sky turns grey, fog paints everything a misty white, lightning flashes the sky
     const W = this.game.weather;
     const cloud = W ? Math.max(0, (W.cloud - 0.35) / 0.65) : 0, fogW = W ? W.fog : 0, flash = W?.fx?.skyFlash || 0;
@@ -169,7 +207,6 @@ export class Renderer {
     if (cloud > 0 || fogW > 0) {
       const grey = this._grey || (this._grey = new THREE.Color());
       for (const k of ['top', 'horizon', 'fog', 'cloud']) {
-        const l = c[k].r * 0.3 + c[k].g * 0.55 + c[k].b * 0.15;
         grey.setRGB(l * 0.82, l * 0.86, l * 0.93);
         c[k].lerp(grey, cloud * (k === 'cloud' ? 0.6 : 0.8));
       }
@@ -210,6 +247,25 @@ export class Renderer {
     this.hemi.intensity = amb * (1 - rain * 0.15) * (1 - (W?.storm || 0) * 0.3) + flash * 2.2;
     this.hemi.color.copy(c.horizon).lerp(new THREE.Color(0xffffff), 0.4);
     this.hemi.groundColor.set(0x6b6656).multiplyScalar(0.45 + amb * 0.55);
+    if (this.keyLight.visible) {
+      const day = this.sunDir.y >= 0;
+      const key = this.keyLight;
+      key.position.copy(this.sunDir).multiplyScalar(day ? 1 : -1);
+      key.color.copy(day ? this.sun.color : this.moon.color);
+      key.intensity = day ? this.sun.intensity * 1.27 : this.moon.intensity * 1.85;
+      key.intensity *= THREE.MathUtils.smoothstep(key.position.y, 0, .07);
+      // Cool skylight in shade balances the warm direct and torch light.
+      this.hemi.color.setRGB(0.59, 0.76, 1.0).lerp(c.horizon, .22);
+      this.hemi.groundColor.setRGB(0.49, 0.4, 0.33);
+      this.hemi.intensity *= 1.18 + .69 * night;
+      worldUniforms.uSunDir.value.copy(this.sunDir);
+      worldUniforms.uSunColor.value.copy(c.sun);
+      worldUniforms.uSunPower.value = day ? key.intensity : 0;
+      worldUniforms.uSkyTop.value.copy(c.top);
+      worldUniforms.uHorizon.value.copy(c.horizon);
+      worldUniforms.uOvercast.value = cloud;
+      worldUniforms.uNight.value = night;
+    }
     this.scene.fog.color.copy(c.fog);
     // anything not covered by geometry shows the horizon colour instead of black
     this.renderer.setClearColor(c.horizon, 1);
@@ -243,10 +299,22 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.0 + night * 0.25;
     this.sky.baseY = (this.game.world?.sea ?? 20) - 20;      // cloud decks sit at the same height above the sea in every world
     this.sky.update(dt, this.camera.position, this.sunDir, c, night, this.game.time, W);
+    if (this.sky.ultra) {
+      const clouds = this.sky.atmosphere.uniforms;
+      const drift = clouds.uDrift.value;
+      worldUniforms.uCloudNoise.value = clouds.uNoise.value;
+      worldUniforms.uCloudColor.value.copy(clouds.uCloud.value);
+      worldUniforms.uCloudDeck.value.set(drift.x, drift.y, this.camera.position.y + clouds.uHeight.value, clouds.uCover.value);
+    }
     this.sky.group.visible = cave < 0.95;
     worldUniforms.uLamp.value = cave;
     if (cave > 0) worldUniforms.uLampPos.value.copy(this.camera.position);
-    if (this.bloom) this.bloom.strength = 0.25 + night * 0.35;
+    if (this.keyLight.visible) {
+      worldUniforms.uBlockLightColor.value.setRGB(1.0, 0.61, 0.31);
+      worldUniforms.uBlockLightStrength.value = .86 + night * .42;
+      this.renderer.toneMappingExposure = 1.07 + night * .16;
+    } else worldUniforms.uBlockLightColor.value.setRGB(1.0, 0.72, 0.42);
+    if (this.bloom) this.bloom.strength = this.keyLight.visible ? .31 + night * .13 : .25 + night * .35;
   }
 
   /** 0 on the surface … 1 deep underground (eased), from how far the camera is below the ground of its column. */

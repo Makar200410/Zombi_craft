@@ -8,10 +8,11 @@ import { worldUniforms } from './chunkMaterials.js';
 import { BUILDING_TYPES } from '../village/buildings.js';
 
 const LEVELS = {
+  ultra: [{ step: 4, n: 224, drop: 0.7 }, { step: 20, n: 256, drop: 3 }],
   high: [{ step: 4, n: 192, drop: 0.7 }, { step: 16, n: 192, drop: 3 }],
   medium: [{ step: 6, n: 128, drop: 0.8 }, { step: 24, n: 128, drop: 3.5 }],
 };
-export const HAZE = { high: 1500, medium: 1100 };       // how far the haze lets you see when the horizon is drawn
+export const HAZE = { ultra: 2048, high: 1500, medium: 1100 };       // how far the haze lets you see when the horizon is drawn
 
 const WALLS = [0x8a6a45, 0x8a6a45, 0x9a958c, 0x9a958c, 0xa45c45, 0xa45c45, 0xbdbab2, 0xcfd3d8, 0xd8dde4, 0xe2e8ee];
 
@@ -28,6 +29,11 @@ function holed(params, uni) {
   fp = instanceMatrix * fp;
 #endif
   vFarPos = (modelMatrix * fp).xyz; }`);
+    if (params.vertexColors) {
+      sh.vertexShader = 'uniform vec3 uHole;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float range = distance((modelMatrix * vec4(position, 1.0)).xz, uHole.xy);
+        transformed.y -= 5.0 * (1.0 - smoothstep(uHole.z, uHole.z + 16.0, range));`);
+    }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;\nuniform vec3 uHole;\nuniform vec3 uSq;\nuniform float uSnowCover;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -58,7 +64,7 @@ export class FarTerrain {
     this.towns = null;
   }
 
-  get quality() { return this.game.quality === 'high' ? 'high' : 'medium'; }
+  get quality() { return this.game.quality === 'low' ? 'medium' : this.game.quality; }
   /** True when the horizon is drawn (not on low quality, and only in the big generated worlds). */
   get active() { return !!this.worker && this.game.quality !== 'low' && this.group.visible; }
 
@@ -182,13 +188,14 @@ export class FarTerrain {
       if (!l.pending && (l.cx === null || Math.max(Math.abs(cam.x - l.cx), Math.abs(cam.z - l.cz)) > reach * 0.22)) this._request(l, cam.x, cam.z);
     }
     // the real chunks cover a circle around the camera: the near ring leaves it to them
-    const hole = Math.max(24, viewFar - 6);
+    const limit = Math.max(24, viewFar - 6);
+    const hole = g.chunkRenderer?.surfaceReach(cam.x, cam.z, limit) ?? limit;
     const [L0, L1] = this.levels;
     L0.uni.hole.value.set(cam.x, cam.z, hole);
     L1.uni.hole.value.set(cam.x, cam.z, hole);
     if (L0.mesh) L1.uni.sq.value.set(L0.cx, L0.cz, L0.step * L0.n / 2 - L1.step * 1.5);
     else L1.uni.sq.value.set(0, 0, -1);
-    this.townUni.hole.value.set(cam.x, cam.z, hole);
+    this.townUni.hole.value.set(cam.x, cam.z, limit);
     const now = performance.now();
     if (now > this._townT) { this._townT = now + 1500; this._updateTowns(); }
   }

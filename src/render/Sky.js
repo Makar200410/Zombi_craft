@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { mulberry32 } from '../core/rng.js';
+import { createAtmosphere } from './atmosphere.js';
 
 /** Gradient sky dome with sun, moon, stars and a drifting cloud layer. Follows the camera. */
 export class Sky {
@@ -48,6 +50,7 @@ export class Sky {
           #include <colorspace_fragment>
         }`,
     });
+    this.basic = skyMat;
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), skyMat);
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
@@ -56,7 +59,7 @@ export class Sky {
     // clouds: a large plane with a procedural blocky cloud texture, scrolling
     const cv = document.createElement('canvas'); cv.width = cv.height = 128;
     const ctx = cv.getContext('2d');
-    const rnd = mulberry(7);
+    const rnd = mulberry32(7);
     ctx.clearRect(0, 0, 128, 128);
     for (let i = 0; i < 70; i++) {
       const x = Math.floor(rnd() * 128), y = Math.floor(rnd() * 128), w = 4 + Math.floor(rnd() * 14), h = 3 + Math.floor(rnd() * 8);
@@ -78,7 +81,7 @@ export class Sky {
     // storm deck: a dense, soft, lower cloud layer that closes the sky in bad weather
     const sv = document.createElement('canvas'); sv.width = sv.height = 256;
     const sx = sv.getContext('2d');
-    const r2 = mulberry(19);
+    const r2 = mulberry32(19);
     for (let i = 0; i < 260; i++) {
       const x = r2() * 256, y = r2() * 256, r = 10 + r2() * 34, a = 0.18 + r2() * 0.3;
       for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
@@ -100,6 +103,15 @@ export class Sky {
     this._drift = { x: 0, z: 0, sx: 0, sz: 0 };
     scene.add(this.group);
   }
+  setQuality(quality) {
+    this.ultra = quality === 'ultra';
+    if (this.ultra && !this.atmosphere) this.atmosphere = createAtmosphere(this.uniforms);
+    this.dome.material = this.ultra ? this.atmosphere : this.basic;
+    // Ultra draws the sky and both decks in one depth-tested pass after opaque terrain.
+    this.dome.renderOrder = this.ultra ? 1000 : -10;
+    this.clouds.visible = !this.ultra;
+    if (this.ultra) this.storm.visible = false;
+  }
   update(dt, camPos, sunDir, colors, night, time, weather) {
     this.group.position.set(camPos.x, this.baseY || 0, camPos.z);
     this.dome.position.y = camPos.y - (this.baseY || 0);
@@ -112,6 +124,14 @@ export class Sky {
     const d = this._drift, wx = weather ? weather.wind.x : 1, wz = weather ? weather.wind.z : 0;
     d.x += (0.4 + wx * 0.35) * dt; d.z += wz * 0.35 * dt;
     d.sx += (0.4 + wx * 0.6) * dt; d.sz += wz * 0.6 * dt;
+    if (this.ultra) {
+      const a = this.atmosphere.uniforms;
+      a.uCloud.value.copy(colors.cloud);
+      a.uCover.value = cover;
+      a.uHeight.value = Math.max(52, 128 - this.dome.position.y);
+      a.uDrift.value.set(d.x, d.z, d.sx, d.sz);
+      return;
+    }
     this.cloudTex.offset.x = ((d.x + camPos.x) / 900 * 3) % 1;
     this.cloudTex.offset.y = ((-d.z - camPos.z) / 900 * 3) % 1;
     this.cloudMat.color.copy(colors.cloud);
@@ -125,4 +145,3 @@ export class Sky {
     }
   }
 }
-function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

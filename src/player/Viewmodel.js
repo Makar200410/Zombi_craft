@@ -1,7 +1,7 @@
 // First-person viewmodel, laid out like Minecraft's ItemInHandRenderer: the held item floats at the lower right
 // (no arm), an empty hand shows the bare arm. The pose is built like Minecraft's pose stack — arm transform
 // (0.56, -0.52, -0.72) lowered by the equip progress, the swing (attack) rotations, then the item model's
-// "firstperson_righthand" display transform — and drawn last after a depth clear so it never clips into walls.
+// "firstperson_righthand" display transform — and drawn last in a narrow depth range so it never clips into walls.
 // On top of that: walk bob, look lag, mining loop, bow draw, gun recoil + muzzle flash, spell thrust + tip glow.
 import * as THREE from 'three';
 import { ITEMS } from '../core/items.js';
@@ -47,20 +47,23 @@ const _warm = new THREE.Color(1.1, 0.85, 0.6);
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const clamp = THREE.MathUtils.clamp;
 
+// Keep the world's depth for contact shadows and light shafts. Map the hand into
+// the first 1% of the depth range, retaining the voxel faces' own depth ordering.
+function foreground(material) {
+  material.transparent = true;
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      gl_Position.z = mix(-gl_Position.w, gl_Position.z, 0.01);`);
+  };
+  return material;
+}
+
 export class Viewmodel {
   constructor(game, player) {
     this.game = game;
     this.player = player;
     this.root = new THREE.Group();
     this.root.name = 'viewmodel';
-    // depth clear right before the viewmodel draws
-    const cg = new THREE.BufferGeometry();
-    cg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
-    const clearer = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
-    clearer.frustumCulled = false; clearer.renderOrder = RO - 1;
-    clearer.onBeforeRender = (renderer) => renderer.clearDepth();
-    this.root.add(clearer);
-
     this.sway = new THREE.Group();     // bob / look lag
     this.root.add(this.sway);
     this.hand = new THREE.Group();     // the pose-stack matrix (arm transform + swing)
@@ -70,7 +73,7 @@ export class Viewmodel {
     this.armSpace.matrixAutoUpdate = false;
     this.sway.add(this.armSpace);
 
-    this.itemMat = new THREE.MeshBasicMaterial({ vertexColors: true });   // baked face shading, tinted by world light below
+    this.itemMat = foreground(new THREE.MeshBasicMaterial({ vertexColors: true }));   // baked face shading, tinted by world light below
     this.armMat = null;
     this.arm = null;
 
@@ -101,7 +104,7 @@ export class Viewmodel {
   attach(camera, armGeometry, skinTexture) {
     camera.add(this.root);
     if (armGeometry && !this.arm) {
-      this.armMat = new THREE.MeshLambertMaterial({ map: skinTexture, transparent: true, alphaTest: 0.5 });
+      this.armMat = foreground(new THREE.MeshLambertMaterial({ map: skinTexture, alphaTest: 0.5 }));
       this.arm = new THREE.Mesh(armGeometry, this.armMat);
       this.arm.renderOrder = RO;
       // the body model's arm is a centered 4×12×4 box at 1.8/32 per pixel (hand at -y); scale it to Minecraft's
@@ -135,8 +138,11 @@ export class Viewmodel {
     if (m && D) {
       const isBlock = !!m.userData.block;
       let mesh = m;
-      if (isBlock) { mesh = m.children[0]; m.remove(mesh); mesh.position.set(0, 0, 0); mesh.scale.setScalar(1); }
-      else mesh.material = this.itemMat;
+      if (isBlock) {
+        mesh = m.children[0]; m.remove(mesh); mesh.position.set(0, 0, 0); mesh.scale.setScalar(1);
+        this.blockMat ??= foreground(mesh.material.clone());
+        mesh.material = this.blockMat;
+      } else mesh.material = this.itemMat;
       mesh.castShadow = false; mesh.receiveShadow = false; mesh.renderOrder = RO; mesh.frustumCulled = false;
       // display transform: translate, rotate XYZ, scale, then the model is centered (sprites span 0..1)
       const ps = new Pose();

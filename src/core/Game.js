@@ -16,6 +16,7 @@ import { Net } from '../net/Net.js';
 import { EventBus } from './events.js';
 import { GameState } from './state.js';
 import { World, WORLD_FORMATS, WORLD_FORMAT } from '../world/World.js';
+import { QUALITY_LEVELS } from '../render/quality.js';
 import { Renderer } from '../render/Renderer.js';
 import { FarTerrain } from '../render/FarTerrain.js';
 import { ChunkRenderer } from '../render/ChunkRenderer.js';
@@ -38,8 +39,8 @@ function detectQuality() {
   const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
   // phones start conservative; adaptive quality (see _adaptQuality) steps down further if FPS is poor
-  let q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'high';
-  try { const saved = localStorage.getItem('zc_quality'); if (saved) q = saved; } catch (e) { /* ignore */ }
+  let q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'ultra';
+  try { const saved = localStorage.getItem('zc_quality'); if (QUALITY_LEVELS.includes(saved)) q = saved; } catch (e) { /* ignore */ }
   return { q, touch };
 }
 
@@ -70,7 +71,6 @@ export class Game {
     this.atlas = buildAtlas();
     setItemAtlas(this.atlas);
     this.renderer = new Renderer(this, document.getElementById('game-root') || document.body);
-    this.atlas.texture.anisotropy = Math.min(4, this.renderer.renderer.capabilities.getMaxAnisotropy());
     this.scene = this.renderer.scene;
     this.camera = this.renderer.camera;
     this.farTerrain = new FarTerrain(this);
@@ -206,7 +206,7 @@ export class Game {
   /** Measures FPS while playing and lowers graphics quality / render scale when the device can't keep up. */
   _adaptQuality(raw) {
     if (this._qLocked) return;
-    const a = this._fps || (this._fps = { t: 0, n: 0, warm: 3 });
+    const a = this._fps || (this._fps = { t: 0, n: 0, warm: 3, good: 0 });
     if (a.warm > 0) { a.warm -= raw; return; }            // ignore start-up hitches
     a.t += raw; a.n++;
     if (a.t < 4) return;
@@ -217,10 +217,9 @@ export class Game {
     if (fps >= Math.min(40, cap * 0.9)) { if (++a.good >= 3) this._qLocked = true; return; }
     a.good = 0;
     if (fps < Math.min(30, cap * 0.75)) {
-      const order = ['high', 'medium', 'low'];
-      const i = order.indexOf(this.quality);
-      if (i >= 0 && i < 2) {
-        this.renderer.setQuality(order[i + 1]);
+      const i = QUALITY_LEVELS.indexOf(this.quality);
+      if (i > 0) {
+        this.renderer.setQuality(QUALITY_LEVELS[i - 1]);
         try { localStorage.setItem('zc_quality', this.quality); } catch (e) { /* ignore */ }
         this.bus.emit('toast', { text: 'Графика снижена для плавной игры', kind: 'info' });
         a.warm = 2;
