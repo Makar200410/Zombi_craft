@@ -1,13 +1,13 @@
-// Procedural block texture atlas (32x32 pixel-art tiles), generated deterministically at load time.
+// Procedural block texture atlas (32x32 sources, 128x128 faces), generated deterministically at load time.
 //
 // UV CONVENTION (important for the mesher):
 //   texture.flipY = false, so texture v = 0 is the TOP row of the canvas and v grows downward.
 //   uv(name) -> [u0, v0, u1, v1] where (u0,v0) is the tile's top-left and (u1,v1) its bottom-right
 //   (all in 0..1). Map a face's top edge to v0 and bottom edge to v1.
 //
-// Layout: each 32x32 tile sits in a 40x40 cell with a 4px gutter. For cube tiles the gutter is filled
+// Layout: each 128x128 tile sits in a 144x144 cell with an 8px gutter. For cube tiles the gutter is filled
 // with WRAPPED pixels (what the neighbouring block face would show), for cross-sprite tiles it replicates
-// the edge pixels. This prevents bleeding at every mip level down to ~5px cells.
+// the edge pixels. This prevents bleeding at every mip level down to ~9px cells.
 //
 // Alpha usage:
 //   cutout (alpha is 0 or 255): leaves, spruce_leaves, birch_leaves, wheat_0..3, torch, tall_grass,
@@ -16,6 +16,7 @@
 //     ghost (translucent cyan), destroy_0..5 (overlay: transparent with dark cracks)
 //   everything else is fully opaque.
 
+import { FACE, surface } from './surface.js';
 import * as THREE from 'three';
 import { TILE_NAMES } from '../core/blocks.js';
 import {
@@ -25,8 +26,8 @@ import {
 
 export const TILE_SIZE = 32;
 const S = TILE_SIZE;
-const GUT = 4;
-const CELL = S + GUT * 2;
+const GUT = FACE / 16;
+const CELL = FACE + GUT * 2;
 
 // Cross-shaped sprite tiles (gutter = clamped edge, not wrapped)
 const SPRITES = new Set(['wheat_0', 'wheat_1', 'wheat_2', 'wheat_3', 'torch', 'tall_grass', 'flower_red',
@@ -2105,17 +2106,19 @@ export function buildAtlasCanvas() {
   const rects = new Map();
   names.forEach((name, idx) => {
     const px = name === '__fallback' ? (() => { const q = new Px(S, S, true); fallback(q); return q; })() : gen(name);
+    const detail = surface(name, px);
+    const pixels = detail || px.d;
     const cx = (idx % perRow) * CELL, cy = Math.floor(idx / perRow) * CELL;
     const clampEdge = SPRITES.has(name) || name === 'ghost';
-    for (let y = -GUT; y < S + GUT; y++) for (let x = -GUT; x < S + GUT; x++) {
+    for (let y = -GUT; y < FACE + GUT; y++) for (let x = -GUT; x < FACE + GUT; x++) {
       let sx, sy;
-      if (clampEdge) { sx = clamp(x, 0, S - 1); sy = clamp(y, 0, S - 1); }
-      else { sx = (x + S) % S; sy = (y + S) % S; }
-      const si = (sy * S + sx) * 4;
+      if (clampEdge) { sx = clamp(x, 0, FACE - 1); sy = clamp(y, 0, FACE - 1); }
+      else { sx = (x + FACE) % FACE; sy = (y + FACE) % FACE; }
+      const si = detail ? (sy * FACE + sx) * 4 : (Math.floor(sy*S/FACE)*S + Math.floor(sx*S/FACE)) * 4;
       const di = ((cy + GUT + y) * size + (cx + GUT + x)) * 4;
-      img.data[di] = px.d[si]; img.data[di + 1] = px.d[si + 1]; img.data[di + 2] = px.d[si + 2]; img.data[di + 3] = px.d[si + 3];
+      img.data[di] = pixels[si]; img.data[di + 1] = pixels[si + 1]; img.data[di + 2] = pixels[si + 2]; img.data[di + 3] = pixels[si + 3];
     }
-    rects.set(name, [(cx + GUT) / size, (cy + GUT) / size, (cx + GUT + S) / size, (cy + GUT + S) / size]);
+    rects.set(name, [(cx + GUT) / size, (cy + GUT) / size, (cx + GUT + FACE) / size, (cy + GUT + FACE) / size]);
   });
   ctx.putImageData(img, 0, 0);
   const fb = rects.get('__fallback');
@@ -2137,13 +2140,13 @@ export function buildAtlas() {
   const a = buildAtlasCanvas();
   const texture = new THREE.CanvasTexture(a.canvas);
   texture.flipY = false;                        // v measured from the top of the canvas (see header)
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
-  atlasCache = { texture, canvas: a.canvas, uv: a.uv, tileSize: S, has: a.has, size: a.size };
+  atlasCache = { texture, canvas: a.canvas, uv: a.uv, tileSize: FACE, has: a.has, size: a.size };
   return atlasCache;
 }
 
