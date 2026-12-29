@@ -29,6 +29,7 @@ export const waterLighting = /* glsl */`
   float depth = vLight.w > 0.35 || vUp < 0.5 ? 0.38 : vLight.x;
   vec3 body = mix(vec3(0.025, 0.37, 0.39), vec3(0.014, 0.115, 0.26), depth);
   body *= 0.87 + albedo.g * 0.84;
+  body *= vec3(1. - (uVibrance - 1.) * .45, 1. + (uVibrance - 1.) * .79, 1. + (uVibrance - 1.) * .43);
   vec3 water = mix(body, albedo, 0.58 * smoothstep(0.35, 0.8, vLight.w)) * lightOnWater;
   float opacityWater = 0.44 + depth * 0.39 + (diffuseColor.a - 0.60) * 0.65;
 

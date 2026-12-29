@@ -16,7 +16,7 @@ import { Net } from '../net/Net.js';
 import { EventBus } from './events.js';
 import { GameState } from './state.js';
 import { World, WORLD_FORMATS, WORLD_FORMAT } from '../world/World.js';
-import { QUALITY_LEVELS } from '../render/quality.js';
+import { QUALITY_LEVELS, nextScale } from '../render/quality.js';
 import { Renderer } from '../render/Renderer.js';
 import { FarTerrain } from '../render/FarTerrain.js';
 import { ChunkRenderer } from '../render/ChunkRenderer.js';
@@ -203,29 +203,34 @@ export class Game {
     this.renderer.render(dt);
   }
 
-  /** Measures FPS while playing and lowers graphics quality / render scale when the device can't keep up. */
+  /** A manual preset locks materials and draw distance, not the adaptive pixel budget. */
   _adaptQuality(raw) {
-    if (this._qLocked) return;
+    const auto = this.settings?.autoResolution !== false;
+    if ((this._qLocked && !auto) || document.hidden || raw <= 0 || raw > 1) return;
     const a = this._fps || (this._fps = { t: 0, n: 0, warm: 3, good: 0 });
-    if (a.warm > 0) { a.warm -= raw; return; }            // ignore start-up hitches
+    if (a.warm > 0) { a.warm -= raw; return; }
     a.t += raw; a.n++;
     if (a.t < 4) return;
     const fps = a.n / a.t;
     a.t = 0; a.n = 0;
-    // with a frame cap the thresholds scale down (30 fps by choice is not a slow device)
     const cap = this.settings?.fpsCap || 60;
-    if (fps >= Math.min(40, cap * 0.9)) { if (++a.good >= 3) this._qLocked = true; return; }
-    a.good = 0;
-    if (fps < Math.min(30, cap * 0.75)) {
+    a.good = fps >= Math.min(cap, 60) * .93 ? a.good + 1 : 0;
+    const r = this.renderer;
+    const scale = auto ? nextScale(r.renderScale, fps, cap, a.good) : r.renderScale;
+    if (scale !== r.renderScale) {
+      r.renderScale = scale;
+      r.resize();
+      a.warm = 1; a.good = 0;
+      return;
+    }
+    if (this._qLocked) return;
+    if (a.good >= 3) this._qLocked = true;
+    if (fps < Math.min(30, cap * .75)) {
       const i = QUALITY_LEVELS.indexOf(this.quality);
       if (i > 0) {
-        this.renderer.setQuality(QUALITY_LEVELS[i - 1]);
+        r.setQuality(QUALITY_LEVELS[i - 1]);
         try { localStorage.setItem('zc_quality', this.quality); } catch (e) { /* ignore */ }
         this.bus.emit('toast', { text: 'Графика снижена для плавной игры', kind: 'info' });
-        a.warm = 2;
-      } else if (this.renderer.renderScale > 0.6) {
-        this.renderer.renderScale = Math.max(0.6, this.renderer.renderScale - 0.2);
-        this.renderer.resize();
         a.warm = 2;
       }
     }

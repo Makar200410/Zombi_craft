@@ -28,7 +28,7 @@ const STOP_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchs
 export class UI {
   constructor(game) {
     this.game = game;
-    this.settings = { sensitivity: 1, showFps: false, fpsCap: game.isTouch ? 60 : 0 };
+    this.settings = { autoResolution: true, vibrance: 1, sensitivity: 1, showFps: false, fpsCap: game.isTouch ? 60 : 0 };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* ignore */ }
     game.settings = this.settings;
 
@@ -142,6 +142,7 @@ export class UI {
   setQuality(q) {
     const g = this.game, r = g.renderer;
     if (!r || !QUALITY_LEVELS.includes(q)) return;
+    g._fps = null;
     r.renderScale = 1;
     r.setQuality(q);
     g._qLocked = true;
@@ -177,14 +178,14 @@ export class UI {
     for (const k of ['st-boot', 'st-menu', 'st-play']) this.root.classList.remove(k);
     this.root.classList.add('st-' + s);
   }
-  async startNewGame({ difficulty = 'normal', seed = null, ngPlus = 0, name = '' } = {}) {
+  async startNewGame({ difficulty = 'normal', seed = null, format, ngPlus = 0, name = '' } = {}) {
     const g = this.game;
     g.running = false;
     g.setPaused(false);
     if (g.save) g.save.worldId = null;          // a new world: the others stay as they are
     if (seed != null || this._worldUsed) {
       const prog = this.menus.showLoading('Генерация мира…');
-      await g.setup({ seed: seed ?? ((Math.random() * 1e9) | 0) }, prog);
+      await g.setup({ format, seed: seed ?? ((Math.random() * 1e9) | 0) }, prog);
     }
     // fresh game state (keeps the same object so every system's reference stays valid)
     const fresh = new GameState(g.bus).serialize();
@@ -199,7 +200,7 @@ export class UI {
     this.menus.hide();
     g.begin();
     // register the world and write its first save right away
-    g.save?.createWorld?.(name, { difficulty, seed: g.world?.seed });
+    g.save?.createWorld?.(name, { difficulty, seed: g.world?.seed, format: g.world?.format });
     g.save?.save?.({ toast: false });
   }
   async continueGame(id = null) {

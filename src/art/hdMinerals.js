@@ -3,7 +3,7 @@
 import { makeRng, tileNoise2, tileVoronoi } from './pixel.js';
 
 const rock = {
-  stone: [132, 130, 130], dark_stone: [57, 55, 65], bedrock: [68, 66, 72],
+  stone: [109, 108, 107], dark_stone: [57, 55, 65], bedrock: [68, 66, 72],
   cobblestone: [115, 112, 110], mossy_cobble: [115, 112, 110],
   obsidian: [32, 24, 48], packed_ice: [151, 191, 224], magma: [50, 40, 44],
 };
@@ -59,7 +59,7 @@ function stone(name, size, d) {
     const band = strata(u, v + w * 10 + bend) - 0.5;
     // Distort the joints with stone chips. A second vertical repeat exposes
     // horizontal sedimentary layers in the uncut rock.
-    const layerY = (v + w * 6 - bend) * (layered ? 2 : 1);
+    const layerY = (v + w * 6 - bend) * (layered ? 3 : 1);
     const cell = cells(u + m * 5 + bend, (layerY + 128) % 128);
     const edge = cell.d2 - cell.d1;
     const bevel = Math.min(1, edge / (cobble ? 10 : 5));
@@ -80,6 +80,12 @@ function stone(name, size, d) {
       const seam = Math.max(0, 1 - Math.abs(band + m * 0.5 - 0.13) * 20);
       tone += seam * (glass ? 18 : 9) - fracture * 46 - (1 - bevel) * 9;
       h += facet * 0.5 - fracture * 0.72 + seam * 0.16;
+      if (layered) {
+        const joint = saturate(1 - Math.abs(band + chips * .24 + .17) * 39);
+        tone += 17 * band - 10 * facet - joint * 27 + (grit > .87 ? 45 : 0);
+        h += band * .24 - joint * .25;
+        warmth *= .57;
+      }
       if (glass) { warmth = -8 * seam; h *= 0.7; }
     }
     height[i] = h;

@@ -1,6 +1,7 @@
 // Format-4 terrain: the deep format-3 world, 16 km across, with the sites of the rival villages (see
 // src/systems/rivals.js) levelled into flat, tree-free plateaus. Sites are picked from the seed alone, so the
 // generator and the rivals agree on them without any saved data.
+import { B } from '../core/blocks.js';
 import { mulberry32 } from '../core/rng.js';
 import { TerrainGen } from './terrain.js';
 
@@ -45,8 +46,41 @@ export class TerrainGen4 extends TerrainGen {
     return out;
   }
 
+  // Ridged spurs with gaps for valleys, outside the spawn meadow. Elevations
+  // are shared by the playable voxels, the far worker and network peers.
+  _alpine(c, x, z) {
+    if (c.dist < 78 || c.b === 4) return;
+    const warp = this.n4.noise2(x / 85, z / 85);
+    const belt = Math.max(0, 1 - Math.abs(c.dist - 154 + warp * 23) / 74);
+    const chain = this.n3.noise2(x / 210 + 41, z / 210);
+    const mass = Math.max(belt * smoothstep(-.53, .04, chain),
+      smoothstep(180, 260, c.dist) * smoothstep(.32, .77, chain));
+    if (mass <= 0) return;
+    const ridge = 1 - Math.abs(this.n5.noise2(x / 62 + warp * .26, z / 62));
+    const spur = 1 - Math.abs(this.n2.noise2(x / 21, z / 21));
+    const uplift = mass * (19 + 27 * ridge + 10 * spur + 4 * this.n.noise2(x / 8, z / 8));
+    c.h = Math.min(this.world.height - 7, c.h + Math.round(uplift));
+    if (c.h > this.sea + 14) c.b = 2;
+    else if (c.h > this.sea + 1 && c.b === 3) c.b = 0;
+  }
+
+  surfaceTop(x, z, h, b) {
+    if (this.world.format < 5 || b !== 2) return super.surfaceTop(x, z, h, b);
+    const altitude = h - this.sea;
+    if (altitude <= 21) return B.GRASS;
+    const streak = this.n2.noise2(x / 8, z / 16) + .48 * this.n4.noise2(x / 4, z / 4);
+    if (altitude > 37 + 10 * streak) return B.SNOW;
+    return altitude < 26 + 4 * streak ? B.GRASS : B.STONE;
+  }
+
+  treeAt(x, z, h, b, top, dist) {
+    if (this.world.format >= 5 && b === 2 && h > this.sea + 27) return null;
+    return super.treeAt(x, z, h, b, top, dist);
+  }
+
   column(x, z) {
     const c = super.column(x, z);
+    if (this.world.format >= 5) this._alpine(c, x, z);
     for (const s of this.sites) {
       const dx = x - s.x, dz = z - s.z;
       if (dx > SITE_BLEND || dx < -SITE_BLEND || dz > SITE_BLEND || dz < -SITE_BLEND) continue;

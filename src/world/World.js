@@ -12,15 +12,17 @@ export { SEA_LEVEL };
 /**
  * World shapes: 1 = the first worlds (shallow), 2 = biomes and a first layered underground,
  * 3 = a Terraria-deep underground (~320 blocks of caves, caverns and the underworld),
- * 4 = the same, 16× wider (the world is generated and freed chunk by chunk around the player).
+ * 4 = the same, 16× wider (the world is generated and freed chunk by chunk around the player),
+ * 5 = alpine ridges and spreading oak crowns.
  */
 export const WORLD_FORMATS = {
   1: { size: 1216, height: 64, sea: SEA_LEVEL },
   2: { size: 1024, height: 96, sea: 44 },
   3: { size: 1024, height: 384, sea: 320 },
   4: { size: 16384, height: 384, sea: 320 },      // a Minecraft-scale world (16 × 16 km) with rival villages
+  5: { size: 16384, height: 384, sea: 320 },      // alpine ridges, old seeds keep their original elevations
 };
-export const WORLD_FORMAT = 4;
+export const WORLD_FORMAT = 5;
 
 const LIGHT_BLOCKING = new Uint8Array(256);
 const EMIT = new Uint8Array(256);

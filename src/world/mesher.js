@@ -1,6 +1,7 @@
 // Builds chunk geometry buffers (world-space positions) with smooth lighting + ambient occlusion.
 // Output buckets: solid (opaque + cutout cubes), plants (cross sprites, double sided), water, glass.
-import { BLOCKS, B, WATER_IDS } from '../core/blocks.js';
+import { BLOCKS, B, LEAF_BLOCKS, WATER_IDS } from '../core/blocks.js';
+import { treeDetail } from './treeDetail.js';
 import { hash2, Simplex } from '../core/rng.js';
 import { CHUNK, SECTION, LIGHT_BLOCKING, SOLID } from './World.js';
 import { cornerHeight, waterFlow } from './waterShape.js';
@@ -48,9 +49,10 @@ class Bucket {
 
 /** Geometry of one section (SECTION blocks high) of a chunk. Returns the buckets and whether any sky light reaches it. */
 export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
-  const fancyLeaves = opts.fancyLeaves !== false;
   const lowDetail = !!opts.lowDetail;
-  const ultra = opts.ultra && !lowDetail;
+  const ultra = !!opts.ultra && !lowDetail;
+  const distant = ultra && opts.details === false, detailed = ultra && !distant;
+  const fancyLeaves = opts.fancyLeaves !== false && !distant;
   const size = world.size, HEIGHT = world.height, N = world.chunksX, cols = world.cols, lcols = world.lcols;
   const solid = new Bucket(), plants = new Bucket(), water = new Bucket(), glass = new Bucket();
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
@@ -75,6 +77,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
   };
   const occ = (x, y, z) => LIGHT_BLOCKING[get(x, y, z)];
   const solidAt = (id) => SOLID[id];
+  const trees = detailed && fancyLeaves ? treeDetail(solid, plants, uvOf, get, lightAt) : null;
   const flow = { x: 0, z: 0, fall: false };
 
   const P = new Array(12), UV = new Array(8), L = new Array(16);
@@ -86,8 +89,14 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
     if (id === 0) continue;
     const shape = SHAPE[id], render = RENDER[id];
     const def = BLOCKS[id];
-    if (shape === 2) { if (!(lowDetail && id === B.TALL_GRASS)) crossQuads(x, y, z, id); continue; }
+    if (shape === 2) { if (!((lowDetail || distant) && id === B.TALL_GRASS)) crossQuads(x, y, z, id); continue; }
     if (def.noMesh) continue;
+    const foliage = trees && LEAF_BLOCKS.has(id);
+    // Air beneath an overhanging crown exposes its branches. Recess only
+    // the underside, keeping isolated hedge blocks and their top faces intact.
+    const lift = foliage && get(x, y-1, z) === B.AIR && get(x, y+1, z) === id
+      ? .45 + .43 * hash2(x, z, y + 543) : 0;
+    if (trees && id === B.LOG) trees.oak(x, y, z);
     const isLiquid = shape === 3, isLava = id === B.LAVA, isWater = WATER_IDS[id] === 1;
     // water: sloped surface (corner heights like Minecraft) and a flow direction for the animated current
     let flowA = 0, flowS = 0, waterTop = false;
@@ -112,15 +121,18 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         if (LIGHT_BLOCKING[nb]) continue;
         if (nb === id && (render === 3 || (render === 2 && !fancyLeaves))) continue;
       }
+      // Retain one layer of internal foliage for depth through the cutouts.
+      if (foliage && nb === id && (f & 1)) continue;
       // tile uv
       const t = uvOf(isLiquid && !isLava ? 'water' : def.tiles[F.tile]);
       // Break up repeating grass tiles. Noise in world coordinates groups the short tufts
       // across chunk seams, without adding any plants to the world's block data.
-      let turn = 0;
+      let turn = foliage ? Math.floor(hash2(x, z, y * 71 + f) * 4) : 0;
+      if (foliage && nb === B.AIR) trees.edge(id, x, y, z, f, F.n, lightAt(nx, ny, nz), lift);
       if (ultra && f === 2 && (id === B.GRASS || id === B.DRY_GRASS || id === B.JUNGLE_GRASS)) {
         turn = Math.floor(hash2(x, z, 5621) * 4);
-        if (id === B.GRASS && nb === B.AIR && ny < HEIGHT && (lightAt(x, ny, z) >> 4) >= 14) {
-          const density = 0.11 + 0.32 * meadow.noise2(x * 0.1, z * 0.1);
+        if (detailed && nb === B.AIR && ny < HEIGHT && (lightAt(x, ny, z) >> 4) >= 14) {
+          const density = (id === B.DRY_GRASS ? .32 : .66) + .41 * meadow.noise2(x * .112, z * .112);
           if (hash2(x, z, 7619) < density) crossQuads(x, ny, z, B.TALL_GRASS, true);
         }
       }
@@ -132,6 +144,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         let px = x + F.base[0] + F.u[0] * a + F.v[0] * b;
         let py = y + F.base[1] + F.u[1] * a + F.v[1] * b;
         let pz = z + F.base[2] + F.u[2] * a + F.v[2] * b;
+        if (lift && py === y) py += lift;
         if (isLiquid && py > y + 0.5) py = y + (isWater ? (waterTop ? cornerHeight(get, solidAt, px, y, pz) : 1) : top);
         P[c * 3] = px; P[c * 3 + 1] = py; P[c * 3 + 2] = pz;
         const uv = ((c + turn) & 3) * 2;
@@ -174,7 +187,16 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
   }
 
   function crossQuads(x, y, z, id, tuft = false) {
-    const t = uvOf(BLOCKS[id].tiles.side);
+    let tile = BLOCKS[id].tiles.side;
+    if (ultra && id === B.TALL_GRASS) {
+      const ground = get(x, y - 1, z);
+      const moisture = meadow.noise2(x * .067 + 29, z * .067);
+      const pick = hash2(x, z, 522);
+      if (ground === B.DRY_GRASS || (moisture < -.25 && pick < (tuft ? .15 : .49))) tile = 'wild_oats';
+      else if (pick > (tuft ? .93 : .81) || ground === B.JUNGLE_GRASS) tile = 'fern';
+      else if (tuft || pick < .25) tile = 'meadow';
+    }
+    const t = uvOf(tile);
     const l = lightAt(x, y, z);
     skySeen |= l >> 4;
     const flower = id === B.FLOWER_RED || id === B.FLOWER_YELLOW;
@@ -182,12 +204,17 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       const angle = hash2(x, z, 5612) * Math.PI * 2;
       const dx = Math.cos(angle), dz = Math.sin(angle);
       const scale = hash2(x, z, 3645);
-      const h = tuft ? 0.25 + 0.25 * scale : 0.75 + 0.25 * scale;
-      const radius = tuft ? 0.18 + 0.12 * scale : 0.36 + 0.1 * scale;
-      const offset = 0.5 - radius;
+      const h = tuft ? .25 + .25 * scale : .74 + .26 * scale;
+      const radius = flower ? .36 + .1 * scale : tuft ? .32 + .17 * scale : .46 + .04 * scale;
+      const offset = flower ? 0.5 - radius : .24;
       const mx = x + 0.5 + offset * (hash2(x, z, 452) * 2 - 1);
       const mz = z + 0.5 + offset * (hash2(x, z, 451) * 2 - 1);
       addCross(mx, y, mz, dx * radius, dz * radius, h, t, l);
+      // Low blades between clumps soften the gaps without adding harvestable blocks.
+      if (id === B.TALL_GRASS && !tuft) {
+        addCross(x + .5 - dz * .29, y, z + .5 + dx * .29, (dx + dz) * .27, (dz - dx) * .27,
+          .29 + .15 * scale, uvOf('meadow'), l);
+      }
       // A shorter companion flower within the same harvestable block.
       if (flower && hash2(x, z, 151) < 0.4) {
         addCross(x + 0.5 - dx * 0.27, y, z + 0.5 - dz * 0.27, (dx - dz) * 0.15, (dz + dx) * 0.15, h * 0.66, t, l);
@@ -227,5 +254,5 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
     }
   }
 
-  return { solid: solid.result(), plants: plants.result(), water: water.result(), glass: glass.result(), sky: skySeen > 0 };
+  return { solid: solid.result(), plants: plants.result(), water: water.result(), glass: glass.result(), detailed, sky: skySeen > 0 };
 }

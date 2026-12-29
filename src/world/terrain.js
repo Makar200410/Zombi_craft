@@ -188,8 +188,7 @@ export class TerrainGen extends TerrainGenV2 {
           else if (b === 7) id = h < SEA ? B.DIRT : B.DRY_GRASS;
           else if (b === 8) id = h <= SEA ? B.MUD : (hash2(x, z, seed + 7) < 0.25 ? B.MUD : B.GRASS);
           else if (b === 9) id = h < SEA ? B.GRAVEL : B.SNOW;
-          else if (b === 2 && h > SEA + 24) id = B.SNOW;
-          else if (b === 2 && h > SEA + 21 && hash2(x, z, seed + 6) < 0.5) id = B.STONE;
+          else if (b === 2) id = this.surfaceTop(x, z, h, b);
           else id = h < SEA ? B.DIRT : B.GRASS;
         } else if (depth < 4) {
           id = (b === 3) ? B.SAND : (b === 4 && depth < 2 ? B.GRAVEL : B.DIRT);

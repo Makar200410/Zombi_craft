@@ -1,16 +1,17 @@
+import { FOLIAGE_DETAILS } from '../core/blocks.js';
 import { makeRng, mix, tileNoise } from './pixel.js';
 
 const TAU = 2 * Math.PI;
 const turf = {
-  grass: [[39, 84, 36], [142, 193, 77]],
+  grass: [[51, 73, 32], [164, 180, 83]],
   dry_grass: [[123, 95, 35], [237, 207, 99]],
   jungle_grass: [[21, 71, 36], [96, 175, 62]],
 };
 const canopy = {
-  leaves: [[15, 43, 28], [106, 146, 59]],
-  birch_leaves: [[30, 62, 31], [155, 180, 70]],
+  leaves: [[13, 33, 22], [99, 135, 57]],
+  birch_leaves: [[28, 50, 23], [134, 161, 60]],
   acacia_leaves: [[39, 60, 26], [157, 175, 60]],
-  spruce_leaves: [[12, 37, 32], [77, 134, 82]],
+  spruce_leaves: [[15, 35, 33], [74, 118, 69]],
 };
 
 // Draw in 128-unit coordinates. Sample a bent, tapered strip in its local frame.
@@ -74,7 +75,7 @@ function branches(name, r, paint) {
   const pine = name === 'spruce_leaves', fine = name === 'acacia_leaves';
   const birch = name === 'birch_leaves';
   const [dark, bright] = canopy[name];
-  const count = pine ? 87 : fine ? 66 : birch ? 63 : 48;
+  const count = pine ? 64 : fine ? 49 : birch ? 45 : 36;
   const pairs = pine ? 13 : fine ? 7 : 4;
   for (let i = 0; i < count; i++) {
     const x = r() * 128, y = r() * 128;
@@ -101,7 +102,8 @@ function grass(name, r, paint, data, size, dirt) {
   const type = name.slice(0, name.lastIndexOf('_'));
   const [dark, bright] = turf[type];
   const tone = tileNoise(r, 128, 7), grain = tileNoise(r, 128, 21);
-  const depth = x => (type === 'dry_grass' ? 8 : 13) + 10 * tone(x, 0) + 6 * grain(x, 0);
+  const patch = tileNoise(r, 128, 4);
+  const depth = x => (type === 'dry_grass' ? 8 : 15) + 13 * tone(x, 0) + 9 * grain(x, 0);
   const wet = type === 'jungle_grass';
   if (side && dirt) data.set(dirt);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -124,10 +126,10 @@ function grass(name, r, paint, data, size, dirt) {
   for (let i = 0; i < (side ? 175 : 630); i++) {
     const x = r() * 128, y = side ? r() * depth(x) : r() * 128;
     const a = side ? Math.PI / 2 : TAU * (tone(x, y) + r.range(-.3, .3));
-    const light = .333 + tone(x, y) * .37 + r.range(-.17, .20);
+    const light = .18 + tone(x, y) * .34 + patch(x, y) * .27 + r.range(-.19, .19);
     for (let j = 0; j < 4; j++) {
-      const angle = a + r.range(-.8, .8), len = r.range(4, 12);
-      const c = mix(dark, bright, light + r.range(-.19, .21));
+      const angle = a + r.range(-.8, .8), len = r.range(4, side ? 18 : 13);
+      const c = mix(dark, !wet && r.chance(.065) ? [214, 175, 97] : bright, light + r.range(-.19, .21));
       paint(x, y, len * Math.cos(angle), len * Math.sin(angle), r.range(.62, 1.4), c, r.range(-1, 1));
     }
   }
@@ -142,17 +144,99 @@ function grass(name, r, paint, data, size, dirt) {
   }
 }
 
-function tuft(r, paint, reeds) {
-  const count = reeds ? 7 : 9;
+// A frond is a bowed midrib with paired leaflets. Keep the leaflets in the
+// tangent frame of the curve, so the ones near the tip follow its droop.
+function frond(r, paint, x, y, dx, dy, arch, color, pairs, width, pine = false) {
+  const at = t => y + dy * t - arch * t * (1 - t);
+  const stem = mix(color, [197, 170, 84], pine ? .1 : .36);
+  for (let j = 0; j < pairs; j++) {
+    const t = j / pairs, next = (j + 1) / pairs;
+    paint(x + dx * t, at(t), dx / pairs, at(next) - at(t), 1.35 - t, stem, 0, 'twig');
+    if (j === 0) continue;
+    const angle = Math.atan2(dy + arch * (2 * t - 1), dx);
+    for (const side of [-1, 1]) {
+      const a = angle + side * r.range(.87, 1.28);
+      const len = width * Math.sin(Math.PI * Math.pow(t, .73)) ** .55 * r.range(.72, 1.23);
+      const tint = mix(color, pine ? [139, 162, 86] : [207, 214, 96], .25 * t + r.range(-.18, .2));
+      paint(x + dx * t, at(t), Math.cos(a) * len, Math.sin(a) * len,
+        pine ? 1.32 : 2.7 - t, tint, side * len * .13, pine ? 'blade' : 'leaf');
+    }
+  }
+}
+
+function fern(r, paint) {
+  for (let i = 0; i < 8; i++) {
+    const reach = i / 7, side = i % 2 ? -1 : 1;
+    frond(r, paint, 64, 129, side * (57 - reach * 51), -35 - reach * 79,
+      83 - reach * 69, mix([42, 82, 29], [142, 163, 48], reach), 14, 12);
+  }
+}
+
+// Sparse silhouettes for the outer edge of a canopy. The bottom of each
+// spray is buried in its leaf block, and the tips are free to sway.
+function spray(name, r, paint) {
+  const pine = name === 'spruce_leaves';
+  const [dark, bright] = canopy[name];
+  for (let i = 0; i < 7; i++) {
+    const side = i % 2 ? -1 : 1;
+    const x = 64 + side * r.range(0, 19), dx = side * r.range(4, 33);
+    const dy = -r.range(58, 108);
+    const color = mix(dark, bright, r.range(.45, 1));
+    if (pine) {
+      frond(r, paint, x, 130, dx, dy, 35, color, 24, 16, true);
+      continue;
+    }
+    paint(x, 130, dx, dy, 1.8, [90, 68, 43], 0, 'twig');
+    for (let j = 1; j <= 11; j++) {
+      const t = j / 11;
+      const len = r.range(13, 24) * (name === 'leaves' ? 1 : .79);
+      const a = Math.atan2(dy, dx) + (j % 2 ? 1 : -1) * r.range(.49, 1.25);
+      paint(x + dx * t, 130 + dy * t, Math.cos(a) * len, Math.sin(a) * len,
+        len * .3, mix(dark, color, r.range(.48, .89) + t * .18), 2, 'leaf');
+    }
+  }
+}
+
+function meadow(name, r, paint) {
+  const oats = name === 'wild_oats', short = name === 'meadow';
+  const base = oats ? [77, 76, 37] : [52, 76, 30];
+  const tip = oats ? [182, 168, 91] : short ? [173, 190, 85] : [187, 198, 105];
+  // Fans grow from separate roots. Paint the back row first, then the
+  // shorter blades and sun-bleached fallen stems around the front.
+  for (let i = 0; i < 10; i++) {
+    const x = r.range(9, 119);
+    const height = (1 - .055 * i) * (short ? 119 : oats ? 78 : 100);
+    for (let j = 0; j < 10; j++) {
+      const lean = r.range(-1, 1);
+      const dx = lean * (short ? 45 : 29) + (x - 64) * .21;
+      const h = height * r.range(.53, 1.02) * (1 - .39 * lean ** 2);
+      const col = mix(base, r.chance(.12) ? [192, 170, 95] : tip, r.range(.13, .91));
+      paint(x + r.range(-7, 7), 130, dx, -h, r.range(1.2, short ? 3.35 : 2.25), col, -dx * .18);
+    }
+  }
+  if (!short) for (let i = 0; i < (oats ? 7 : 3); i++) {
+    const x = r.range(23, 105), dx = r.range(-18, 18), h = r.range(64, 106);
+    const straw = mix(base, tip, r.range(.69, 1.04));
+    paint(x, 130, dx, -h, 1, straw, 0, 'twig');
+    for (let j = 0; j < 9; j++) {
+      const t = 1 + j * .019;
+      paint(x + dx * t, 130 - h * t, dx * .07 + (j % 2 ? 1 : -1) * (4.3 - .4 * j),
+        -r.range(4, 8), oats ? 1.32 : .92, straw, .4, 'leaf');
+    }
+  }
+}
+
+function reeds(r, paint) {
+  const count = 7;
   for (let i = 0; i < count; i++) {
     const x = 64 + (i % 2 ? 1 : -1) * i * 4.4;
-    const h = reeds ? r.range(76, 110) : r.range(100, 120) * (1 - i * .065);
-    for (let j = 0; j < (reeds ? 4 : 7); j++) {
+    const h = r.range(76, 110);
+    for (let j = 0; j < 4; j++) {
       const dx = (x - 64) * .21 + r.range(-20, 20);
       const col = mix([38, 86, 35], [149, 193, 79], r.range(.14, .85));
       paint(x + r.range(-3, 3), 130, dx, -h * r.range(.50, 1), r.range(1.65, 3.3), col, -dx * .23);
     }
-    if (reeds && i % 3 !== 1) {
+    if (i % 3 !== 1) {
       const dx = r.range(-10, 10);
       paint(x, 130, dx, -h, 1.8, [119, 149, 57], 0, 'twig');
       paint(x + dx, 130 - h, dx * .16, -17, 3.5, [129, 76, 41], 0, 'petal');
@@ -187,15 +271,19 @@ function flower(r, paint, red) {
 export function paintFoliage(name, size, data, dirt) {
   const ground = /^(dry_|jungle_)?grass_(side|top)$/.test(name);
   const tree = Object.hasOwn(canopy, name);
-  if (!tree && !ground && !['tall_grass', 'reeds', 'flower_red', 'flower_yellow'].includes(name)) return;
+  const detail = FOLIAGE_DETAILS[name];
+  if (!tree && !ground && !detail && !['tall_grass', 'reeds', 'flower_red', 'flower_yellow'].includes(name)) return;
   const r = makeRng('hd:' + name), paint = brush(data, size, tree || ground, tree || name.endsWith('_top'));
   if (ground) return grass(name, r, paint, data, size, dirt);
   // Colour the invisible pixels too, keeping the alpha-tested edges green in mipmaps.
-  const base = tree ? canopy[name][0] : turf.grass[0];
+  const base = canopy[detail || name]?.[0] ?? turf.grass[0];
   for (let i = 0; i < data.length; i += 4) {
     data[i] = base[0]; data[i + 1] = base[1]; data[i + 2] = base[2]; data[i + 3] = 0;
   }
   if (tree) branches(name, r, paint);
   else if (name.startsWith('flower')) flower(r, paint, name === 'flower_red');
-  else tuft(r, paint, name === 'reeds');
+  else if (name === 'reeds') reeds(r, paint);
+  else if (name === 'fern') fern(r, paint);
+  else if (canopy[detail]) spray(detail, r, paint);
+  else meadow(name, r, paint);
 }

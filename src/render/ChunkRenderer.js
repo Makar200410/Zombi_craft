@@ -1,3 +1,4 @@
+import { QUALITY, isUltra } from './quality.js';
 import * as THREE from 'three';
 import { CHUNK, SECTION } from '../world/World.js';
 import { meshChunk } from '../world/mesher.js';
@@ -55,9 +56,15 @@ export class ChunkRenderer {
       blocks.push(b); light.push(l); transfer.push(b.buffer, l.buffer);
     }
     this.inflight.set(key, true);
-    this.mesher.postMessage({ t: 'mesh', key, cx, cz, sy, ya, blocks, light, opts: this._opts() }, transfer);
+    this.mesher.postMessage({ t: 'mesh', key, cx, cz, sy, ya, blocks, light, opts: this._opts(cx, cz) }, transfer);
   }
-  _opts() { return { ultra: this.game.quality === 'ultra', fancyLeaves: this.game.quality !== 'low', lowDetail: this.game.quality === 'low' }; }
+  _opts(cx, cz) {
+    const ultra = isUltra(this.game.quality), lowDetail = this.game.quality === 'low';
+    const cam = this.game.camera.position;
+    const d2 = this.game.running ? hdist(cx, cz, cam.x, cam.z) : hdist(cx, cz, this.world.homeX, this.world.homeZ);
+    const details = !ultra || d2 < QUALITY[this.game.quality].detailRadius ** 2;
+    return { ultra, details, fancyLeaves: !lowDetail && details, lowDetail };
+  }
   /** Lowest surface in a chunk: sections well below it are underground. */
   minSurface(cx, cz) {
     const k = cx + ',' + cz;
@@ -87,7 +94,7 @@ export class ChunkRenderer {
   }
   rebuild(key) {
     const [cx, cz, sy] = parse(key);
-    this._apply(key, meshChunk(this.world, cx, cz, sy, this.game.atlas, this._opts()));
+    this._apply(key, meshChunk(this.world, cx, cz, sy, this.game.atlas, this._opts(cx, cz)));
   }
   /** Puts a section's geometry on screen (replacing what was there). */
   _apply(key, data) {
@@ -96,7 +103,7 @@ export class ChunkRenderer {
     let slot = this.meshes.get(key);
     if (!KINDS.some(k => data[k])) { if (slot) this._drop(key, slot); return; }
     if (!slot) { slot = { y0: sy * SECTION, y1: (sy + 1) * SECTION }; this.meshes.set(key, slot); }
-    slot.sky = data.sky;
+    slot.sky = data.sky; slot.detailed = data.detailed;
     const shadows = this.game.quality !== 'low';
     for (const kind of KINDS) {
       const d = data[kind];
@@ -108,7 +115,10 @@ export class ChunkRenderer {
       g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
       g.setAttribute('light', new THREE.BufferAttribute(d.light, 4));
       g.setIndex(new THREE.BufferAttribute(d.index, 1));
-      g.boundingBox = new THREE.Box3(new THREE.Vector3(cx * CHUNK, slot.y0 - 1, cz * CHUNK), new THREE.Vector3(cx * CHUNK + CHUNK, slot.y1 + 1, cz * CHUNK + CHUNK));
+      // A branch belongs to its trunk's section but can extend into a neighbour.
+      const pad = isUltra(this.game.quality) && (kind === 'solid' || kind === 'plants') ? 6 : 1;
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(cx * CHUNK, slot.y0, cz * CHUNK),
+        new THREE.Vector3((cx + 1) * CHUNK, slot.y1, (cz + 1) * CHUNK)).expandByScalar(pad);
       g.boundingSphere = new THREE.Sphere(); g.boundingBox.getBoundingSphere(g.boundingSphere);
       if (mesh) { mesh.geometry.dispose(); mesh.geometry = g; }
       else {
@@ -141,7 +151,12 @@ export class ChunkRenderer {
     const fog = this.game.scene.fog;
     const far = (this.game.renderer?.viewFar || (fog ? fog.far : 200)) + (this.game.quality === 'low' ? 10 : 20);
     const [cx, cz] = parse(key);
-    if (hdist(cx, cz, cam.x, cam.z) > far * far) return false;
+    const d2 = hdist(cx, cz, cam.x, cam.z);
+    if (d2 > far * far) return false;
+    // Use separate enter and exit radii to avoid rebuilding on every step at a boundary.
+    const radius = QUALITY[this.game.quality].detailRadius;
+    if (slot.sky && this.game.running && radius &&
+        (slot.detailed ? d2 > (radius + 14) ** 2 : d2 < (radius - 14) ** 2) && !this.inflight.has(key)) this.world.dirty.add(key);
     if (slot.sky) return true;
     // a dark cave section: only when the camera is near it in height
     const dy = cam.y < slot.y0 ? slot.y0 - cam.y : cam.y > slot.y1 ? cam.y - slot.y1 : 0;

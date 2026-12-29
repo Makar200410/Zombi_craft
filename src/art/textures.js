@@ -18,7 +18,7 @@
 
 import { FACE, surface } from './surface.js';
 import * as THREE from 'three';
-import { TILE_NAMES } from '../core/blocks.js';
+import { TILE_NAMES, FOLIAGE_DETAILS } from '../core/blocks.js';
 import {
   Px, makeRng, hexes, hex, mix, shift, rampAt, rampDither, tileNoise, tileNoise2, tileFbm,
   voronoiFromPoints, field, emboss, clamp, blob,
@@ -33,7 +33,7 @@ const CELL = FACE + GUT * 2;
 
 // Cross-shaped sprite tiles (gutter = clamped edge, not wrapped)
 export const SPRITES = new Set(['wheat_0', 'wheat_1', 'wheat_2', 'wheat_3', 'torch', 'tall_grass', 'flower_red',
-  'flower_yellow', 'mushroom', 'dead_bush', 'glow_mushroom', 'reeds', 'cobweb']);
+  'flower_yellow', 'mushroom', 'dead_bush', 'glow_mushroom', 'reeds', 'cobweb', ...Object.keys(FOLIAGE_DETAILS)]);
 
 // ------------------------------------------------------------------ palettes (dark -> light, hue shifted)
 const P = {
@@ -98,6 +98,7 @@ const GEN = {};
 const cache = new Map();
 
 function gen(name) {
+  if (Object.hasOwn(FOLIAGE_DETAILS, name)) name = FOLIAGE_DETAILS[name];
   if (!cache.has(name)) {
     const px = new Px(S, S, true);
     const r = makeRng('zombicraft:' + name);
@@ -2153,7 +2154,7 @@ export function buildAtlas() {
 }
 
 /** Raw 32x32 pixel buffer of a tile (for icons). */
-export function getTilePx(name) { return GEN[name] ? gen(name) : (() => { const q = new Px(S, S); fallback(q); return q; })(); }
+export function getTilePx(name) { return GEN[name] || Object.hasOwn(FOLIAGE_DETAILS, name) ? gen(name) : (() => { const q = new Px(S, S); fallback(q); return q; })(); }
 
 const tileCanvasCache = new Map();
 /** 32x32 canvas of a single tile (memoized). */

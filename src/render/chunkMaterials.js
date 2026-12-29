@@ -1,3 +1,4 @@
+import { isUltra } from './quality.js';
 import * as THREE from 'three';
 import { hdAtlas } from '../art/hdAtlas.js';
 import { detailNormal, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
@@ -5,6 +6,7 @@ import { waterLighting, waterPars } from './ultraWater.js';
 
 // Shared uniforms driven by the Renderer every frame.
 export const worldUniforms = {
+  uVibrance: { value: 1 },
   uSunDir: { value: new THREE.Vector3() },
   uSunColor: { value: new THREE.Color() },
   uSunPower: { value: 0 },
@@ -61,7 +63,7 @@ varying vec4 vLight;
 varying float vUp;
 varying vec3 vPos;
 uniform vec3 uLampPos;
-uniform float uLamp;
+uniform float uLamp, uVibrance;
 uniform float uWet;
 uniform float uSnowCover;
 uniform float uSkyLight;
@@ -101,6 +103,18 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   #ifdef ULTRA
     ${vegetationTint}
   #endif
+  // Saturate the pigment before lighting, preserving neutral snow, specular
+  // highlights and the darkness of caves. Boost lime tips in the high range.
+  float vivid = uVibrance - 1.;
+  vec3 base = diffuseColor.rgb;
+  float peak = max(max(base.r, base.g), base.b);
+  float chroma = peak - min(min(base.r, base.g), base.b);
+  float lime = smoothstep(.0, .07, base.g - max(base.r, base.b));
+  float amount = vivid * smoothstep(.006, .06, chroma);
+  vec3 enhanced = base * (1. + amount * (1.18 * base / max(.01, peak) - .54));
+  enhanced.g += amount * lime * base.g * .68;
+  enhanced.r += amount * lime * base.g * .13;
+  diffuseColor.rgb = min(vec3(1.), enhanced);
   float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   float snow = uSnowCover * open * smoothstep(0.55, 0.9, vUp) * (vLight.w > 1.5 ? 0.0 : 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96) * (0.9 + lum * 0.25), clamp(snow * 1.15, 0.0, 0.92));
@@ -135,6 +149,10 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.96, 1.08, 0.71) * transmission * sky * uSkyLight * ao;
   #ifdef ULTRA
     ${water ? waterLighting : surfaceLighting}
+    #if defined(VOXEL_PLANT)
+      float rim = (uVibrance - 1.) * pow(max(0., dot(-eye, uSunDir)), 3.);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, .84, .24) * rim * transmission * sky * uSunPower;
+    #endif
   #endif
 }`);
   };
@@ -166,7 +184,7 @@ ${wind}`);
 }
 
 export function setChunkQuality(materials, q) {
-  const ultra = q === 'ultra';
+  const ultra = isUltra(q);
   const hd = ultra ? hdAtlas() : null;
   materials.solid.normalMap = hd?.normals ?? null;
   const texture = hd?.color ?? materials.atlasTexture;

@@ -1,4 +1,5 @@
 // Tree and plant shapes, shared by the terrain generators and the woodcutters who replant forests.
+import { hash2 } from '../core/rng.js';
 import { B } from '../core/blocks.js';
 
 // While a deep-world chunk is generated, trees are clipped to it (its neighbours draw their own parts of them).
@@ -14,7 +15,30 @@ function put(world, x, y, z, id, onlyAir = true) {
   world.rawSet(x, y, z, id);
 }
 
+// Rounded, umbrella, spreading and domed oaks. The physical leaf shells match
+// the fork geometry even at low quality. Stay inside the generator's 3-cell halo.
+const crowns = [
+  [2.1, 2.6, 2.3, 1.8, .9], [3.3, 3.4, 2.5, 1.2],
+  [3.25, 2.9, 1.8], [2.5, 3.1, 2.85, 2.1, 1.2],
+];
+export const oakProfile = (x, z) => Math.floor(hash2(x, z, 2903) * crowns.length);
+
 export function oak(world, x, y, z, rnd) {
+  if (world.format >= 5) {
+    const profile = oakProfile(x, z), layers = crowns[profile];
+    const h = (profile === 2 ? 4 : 5) + Math.floor(rnd() * 2);
+    for (let i = 0; i < h; i++) put(world, x, y + i, z, B.LOG, false);
+    const skew = rnd() - .5;
+    for (let i = 0; i < layers.length; i++) {
+      const offset = skew * (i - 1) * .45;
+      for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
+        const r = layers[i] + rnd() * .87 - .44;
+        if ((dx + offset) ** 2 + (dz - offset) ** 2 > r * r) continue;
+        put(world, x + dx, y + h - 1 + i, z + dz, B.LEAVES);
+      }
+    }
+    return;
+  }
   const h = 4 + Math.floor(rnd() * 3);
   for (let i = 0; i < h; i++) put(world, x, y + i, z, B.LOG, false);
   const top = y + h;

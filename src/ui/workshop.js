@@ -3,13 +3,13 @@
 //   blueprint: ZCBP1:… (see src/systems/blueprints.js)   world: ZCSEED:<seed>:<format>:<name>
 import { h, img, glyph, glyphImg, clear, dragScroll } from './dom.js';
 import { encodeBlueprint, decodeBlueprint } from '../systems/blueprints.js';
-import { WORLD_FORMAT } from '../world/World.js';
+import { WORLD_FORMAT, WORLD_FORMATS } from '../world/World.js';
 
 export function seedCode(seed, format = WORLD_FORMAT, name = '') { return `ZCSEED:${seed >>> 0}:${format | 0}:${encodeURIComponent(String(name || '').slice(0, 32))}`; }
 export function parseSeedCode(text) {
   const t = String(text || '').trim();
   const m = /ZCSEED:(\d+):(\d+):?([^\s]*)/.exec(t);
-  if (m) { let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { name = ''; } return { seed: +m[1] % 2147483647, format: +m[2], name }; }
+  if (m && WORLD_FORMATS[+m[2]]) { let name = ''; try { name = decodeURIComponent(m[3] || ''); } catch (e) { name = ''; } return { seed: +m[1] % 2147483647, format: +m[2], name }; }
   if (/^\d{1,10}$/.test(t)) return { seed: +t % 2147483647, format: WORLD_FORMAT, name: '' };
   return null;
 }
@@ -67,7 +67,7 @@ export function renderWorkshop(c, ui, { inMenu = false, onNewWorld = null } = {}
   // ---- worlds
   const worlds = [];
   if (g.running && g.world) worlds.push(['Текущий мир', g.world.seed, g.world.format, g.save?.worlds?.().find(w => w.id === g.save.worldId)?.name || '']);
-  for (const w of (g.save?.worlds?.() || []).slice(0, 6)) if (w.seed != null && !worlds.some(x => x[1] === w.seed)) worlds.push([w.name, w.seed, WORLD_FORMAT, w.name]);
+  for (const w of (g.save?.worlds?.() || []).slice(0, 6)) if (w.seed != null && !worlds.some(x => x[1] === w.seed)) worlds.push([w.name, w.seed, w.format ?? 4, w.name]);
   c.append(card('#6fd0ff', 'Поделиться миром',
     h('div.zc-rv-line', 'Код мира — это его зерно: у друга появится тот же самый мир (горы, пещеры, соседи), но без ваших построек.'),
     ...worlds.map(([label, seed, fmt, name]) => h('div.zc-rv-trade', h('span', `${label} · зерно ${seed}`), btn('Копировать код', () => copy(ui, seedCode(seed, fmt, name), field)))),

@@ -153,7 +153,7 @@ export class Menus {
     c.append(h('h2.zc-h', 'Мастерская'));
     const box = h('div.zc-rv-body.zc-ws-menu');
     box.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-    renderWorkshop(box, this.ui, { inMenu: true, onNewWorld: (s) => this.ui.confirm('Создать мир?', `«${s.name || 'Мир друга'}», зерно ${s.seed}`, 'Создать', () => this.ui.startNewGame({ difficulty: this.difficulty, seed: s.seed, name: s.name })) });
+    renderWorkshop(box, this.ui, { inMenu: true, onNewWorld: (s) => this.ui.confirm('Создать мир?', `«${s.name || 'Мир друга'}», зерно ${s.seed}`, 'Создать', () => this.ui.startNewGame({ difficulty: this.difficulty, seed: s.seed, format: s.format, name: s.name })) });
     c.append(box, h('div.zc-row.end', this.btn('Назад', () => this.page('home'), 'ghost')));
   }
   /** Join a friend or open one of your own worlds for LAN play. */
@@ -326,9 +326,15 @@ export class Menus {
     c.append(h('h2.zc-h', 'Настройки'));
     // quality
     const q = h('div.zc-seg.zc-quality');
+    const note = h('div.zc-note');
     let distance;
     const renderQ = () => {
       if (distance) updateDistance();
+      note.textContent = g.quality === 'ultra_plus'
+        ? 'Для мощных ПК. Горизонт до 8 192 блоков, детальные кроны до 128 блоков и сглаживание в повышенном разрешении.'
+        : g.quality === 'ultra'
+          ? 'Горизонт до 6 144 блоков в ясную погоду. Рельефные текстуры, отражения воды и объёмные лучи света.'
+          : 'Ползунок меняет радиус полной загрузки блоков. Авто подбирает его по качеству графики.';
       for (const b of q.children) {
         const selected = b.dataset.q === g.quality;
         b.classList.toggle('sel', selected);
@@ -345,7 +351,7 @@ export class Menus {
       return h('label.zc-slider', h('span.zc-slider-lbl', label), inp, out);
     };
     const rangeLabel = n => n + (n === 4 ? ' чанка' : ' чанков') + ' · ' + (n * CHUNK) + ' блоков';
-    distance = slider('Дальность прорисовки', g.renderer.chunks, MIN_CHUNKS, MAX_CHUNKS, 1, n => {
+    distance = slider('Ближние чанки', g.renderer.chunks, MIN_CHUNKS, MAX_CHUNKS, 1, n => {
       ui.settings.viewChunks = n;
       ui.saveSettings();
       updateDistance();
@@ -370,11 +376,25 @@ export class Menus {
     const renderCap = () => { for (const b of capSeg.children) b.classList.toggle('sel', +b.dataset.c === (ui.settings.fpsCap || 0)); };
     for (const [cv, name] of [[30, '30'], [60, '60'], [0, 'Без ограничения']]) capSeg.append(h('button.ui-i', { 'data-c': cv, onclick: () => { this.click(); ui.settings.fpsCap = cv; ui.saveSettings(); renderCap(); } }, name));
     renderCap();
+    const adaptive = h('button.zc-toggle.ui-i' + (ui.settings.autoResolution ? '.on' : ''), {
+      'aria-label': 'Авторазрешение', 'aria-pressed': String(ui.settings.autoResolution),
+      onclick: () => {
+        this.click();
+        const on = ui.settings.autoResolution = !ui.settings.autoResolution;
+        adaptive.classList.toggle('on', on);
+        adaptive.setAttribute('aria-pressed', String(on));
+        g._fps = null;
+        if (!on) { g.renderer.renderScale = 1; g.renderer.resize(); }
+        ui.saveSettings();
+      },
+    }, h('i'));
     const fpsT = h('button.zc-toggle.ui-i' + (ui.settings.showFps ? '.on' : ''), { onclick: (e) => { this.click(); ui.settings.showFps = !ui.settings.showFps; e.currentTarget.classList.toggle('on', ui.settings.showFps); ui.saveSettings(); } }, h('i'));
     c.append(
       h('div.zc-field-lbl', 'Качество графики'), q,
-      h('div.zc-note', '«Ультра» добавляет объёмные лучи света, рельеф блоков и отражения неба в воде. Требуется мощная видеокарта.'),
+      note,
       h('div.zc-view-range', distance, auto),
+      h('div.zc-slider', h('span.zc-slider-lbl', 'Авторазрешение'), adaptive),
+      slider('Насыщенность', ui.settings.vibrance, 1, 2.4, .05, v => { ui.settings.vibrance = v; ui.saveSettings(); }),
       slider('Чувствительность', ui.settings.sensitivity, 0.2, 3, 0.05, (v) => { ui.settings.sensitivity = v; ui.saveSettings(); }, (v) => v.toFixed(2) + '×'),
       slider('Общая громкость', vol.master, 0, 1, 0.01, (v) => g.audio?.setMasterVolume?.(v)),
       slider('Музыка', vol.music, 0, 1, 0.01, (v) => g.audio?.setMusicVolume?.(v)),

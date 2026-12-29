@@ -1,3 +1,4 @@
+import { isUltra } from '../render/quality.js';
 // Far terrain (the land beyond the loaded chunks): samples the generator's height and biome on a coarse grid
 // around a centre and turns it into a coloured heightmap mesh (positions, colours, normals). Runs in its own
 // worker with its own copy of the generator, so the horizon never costs the main thread anything.
@@ -5,6 +6,7 @@ import { World } from './World.js';
 import { B } from '../core/blocks.js';
 import { hash2 } from '../core/rng.js';
 
+const grids = [];   // last sample lattice per ring, reused when the centre moves
 let w = null, gen = null, sea = 0;
 
 const C = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
@@ -19,6 +21,7 @@ const BLIGHT = C(0x8c8466), WATER = C(0x3d6fbf), DEEP = C(0x1f3f80), STONE = C(0
 function sample(x, z, out) {
   const c = gen.column(x, z), h = c.h, b = c.b;
   let y = h + 1, col;
+  out[4] = 0;
   if (h < sea) {
     const k = Math.min(1, (sea - h) / 14);
     out[0] = WATER[0] + (DEEP[0] - WATER[0]) * k; out[1] = WATER[1] + (DEEP[1] - WATER[1]) * k; out[2] = WATER[2] + (DEEP[2] - WATER[2]) * k;
@@ -29,12 +32,17 @@ function sample(x, z, out) {
   col = b === 4 ? BLIGHT : TOP[top] || STONE;
   // tree canopies: forests read as a dark, raised mass, as they do from afar in the game
   const leafy = top === B.GRASS || top === B.SNOW || top === B.MUD || top === B.DRY_GRASS;
-  if (leafy && LEAVES[b] && c.dist > 30) {
+  if (leafy && LEAVES[b] && c.dist > 30 && !(b === 2 && h > sea + 27 && w.format >= 5)) {
     const dense = b === 1 || b === 5 ? 1 : b === 2 ? 0.8 : 0.55;
     const k = dense * (0.75 + 0.25 * hash2(x >> 2, z >> 2, 911));
     const L = LEAVES[b];
     col = [col[0] + (L[0] - col[0]) * k, col[1] + (L[1] - col[1]) * k, col[2] + (L[2] - col[2]) * k];
-    y += (b === 2 ? 5 : 4.5) * k;
+    if (w.format >= 5) {
+      // Signed height distinguishes conifers from broadleaf crowns.
+      const pine = b === 2 || b === 9;
+      if (hash2(x, z, 817) < dense * .36) out[4] = (pine ? 1 : -1) * (5 + hash2(x, z, 318) * 4);
+      y += 1.8 * k;
+    } else y += (b === 2 ? 5 : 4.5) * k;
   }
   const j = 0.92 + 0.16 * hash2(x, z, 404);
   out[0] = col[0] * j; out[1] = col[1] * j; out[2] = col[2] * j; out[3] = y;
@@ -43,6 +51,7 @@ function sample(x, z, out) {
 onmessage = (e) => {
   const m = e.data;
   if (m.t === 'init') {
+    grids.length = 0;
     w = new World(null, { size: m.size, seed: m.seed, height: m.height, sea: m.sea, format: m.format });
     gen = w._makeGen(); sea = w.sea;
     return;
@@ -50,14 +59,24 @@ onmessage = (e) => {
   if (m.t !== 'level' || !gen) return;
   const { n, step, cx, cz } = m, N1 = n + 1, half = n >> 1, size = w.size;
   const pos = new Float32Array(N1 * N1 * 3), col = new Uint8Array(N1 * N1 * 3), nor = new Float32Array(N1 * N1 * 3);
-  const s = [0, 0, 0, 0];
+  const prev = grids[m.lvl], row = new Float32Array(N1 * N1 * 5);
+  const forest = [], s = [0, 0, 0, 0, 0];
+  grids[m.lvl] = { row, cx, cz };
   for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) {
     const dx = (i - half) * step, dz = (j - half) * step;
     const x = Math.max(0, Math.min(size - 1, cx + dx)), z = Math.max(0, Math.min(size - 1, cz + dz));
-    sample(x, z, s);
+    const pi = prev && i + (cx - prev.cx) / step, pj = prev && j + (cz - prev.cz) / step;
+    if (prev && pi >= 0 && pi <= n && pj >= 0 && pj <= n) {
+      for (let k = 0; k < 5; k++) s[k] = prev.row[(pj * N1 + pi) * 5 + k];
+    } else if (cx + dx !== x || cz + dz !== z) {
+      // Never smear a boundary mountain across the sky outside the map.
+      s[0] = DEEP[0]; s[1] = DEEP[1]; s[2] = DEEP[2]; s[3] = sea; s[4] = 0;
+    } else sample(x, z, s);
+    row.set(s, (j * N1 + i) * 5);
+    if (isUltra(m.id) && step <= 8 && s[4]) forest.push(dx, s[3] - m.drop - 2.4, dz, s[4]);
     const v = (j * N1 + i) * 3;
     pos[v] = dx; pos[v + 1] = s[3] - m.drop; pos[v + 2] = dz;
-    col[v] = s[0]; col[v + 1] = s[1]; col[v + 2] = s[2];
+    for (let k = 0; k < 3; k++) col[v + k] = Math.min(255, s[k]);
   }
   for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) {
     const y = (a, b) => pos[(Math.max(0, Math.min(n, b)) * N1 + Math.max(0, Math.min(n, a))) * 3 + 1];
@@ -65,5 +84,6 @@ onmessage = (e) => {
     const l = Math.hypot(gx, 1, gz), v = (j * N1 + i) * 3;
     nor[v] = -gx / l; nor[v + 1] = 1 / l; nor[v + 2] = -gz / l;
   }
-  postMessage({ t: 'level', id: m.id, lvl: m.lvl, cx, cz, pos, col, nor }, [pos.buffer, col.buffer, nor.buffer]);
+  const trees = new Float32Array(forest);
+  postMessage({ t: 'level', id: m.id, lvl: m.lvl, cx, cz, pos, col, nor, trees }, [pos.buffer, col.buffer, nor.buffer, trees.buffer]);
 };

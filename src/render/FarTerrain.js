@@ -1,25 +1,37 @@
+import { isUltra } from './quality.js';
 // The horizon: low-detail land beyond the loaded chunks, so mountains, forests, seas and the neighbouring towns
-// stand on the skyline instead of a wall of fog. Two rings of coloured heightmap (fine near, coarse far) are made
+// stand on the skyline instead of a wall of fog. Concentric rings of coloured heightmap (fine near, coarse far) are made
 // by a worker from the world generator (src/world/farWorker.js) and re-centred as the camera travels; town
 // buildings are drawn as simple blocks of their size and colour. The near ring has a round hole where the real
 // chunks are, the far ring a square hole where the near ring is.
 import * as THREE from 'three';
+import { alpineColour, distantTrees } from './alpine.js';
 import { worldUniforms } from './chunkMaterials.js';
 import { BUILDING_TYPES } from '../village/buildings.js';
 
 const LEVELS = {
-  ultra: [{ step: 4, n: 224, drop: 0.7 }, { step: 20, n: 256, drop: 3 }],
+  // The far grid still covers 6144 blocks when snapped and off-centre.
+  // Keep all four rings below the previous two-ring geometry budget.
+  ultra: [
+    { step: 2, n: 200, drop: 0.7 }, { step: 8, n: 148, drop: 1.6 },
+    { step: 28, n: 144, drop: 3 }, { step: 96, n: 176, drop: 5 },
+  ],
+  ultra_plus: [
+    { step: 2, n: 224, drop: 0.7 }, { step: 6, n: 232, drop: 1.4 },
+    { step: 24, n: 184, drop: 3 }, { step: 96, n: 224, drop: 5 },
+  ],
   high: [{ step: 4, n: 192, drop: 0.7 }, { step: 16, n: 192, drop: 3 }],
   medium: [{ step: 6, n: 128, drop: 0.8 }, { step: 24, n: 128, drop: 3.5 }],
 };
-export const HAZE = { ultra: 2048, high: 1500, medium: 1100 };       // how far the haze lets you see when the horizon is drawn
+export const HAZE = { ultra_plus: 8192, ultra: 6144, high: 1500, medium: 1100 };       // how far the haze lets you see when the horizon is drawn
 
 const WALLS = [0x8a6a45, 0x8a6a45, 0x9a958c, 0x9a958c, 0xa45c45, 0xa45c45, 0xbdbab2, 0xcfd3d8, 0xd8dde4, 0xe2e8ee];
 
 /** Lambert material that skips fragments inside the hole(s) and takes the weather's snow. */
-function holed(params, uni) {
+function holed(params, uni, sea = null) {
   const mat = new THREE.MeshLambertMaterial(params);
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uVibrance = worldUniforms.uVibrance;
     sh.uniforms.uHole = uni.hole; sh.uniforms.uSq = uni.sq; sh.uniforms.uSnowCover = worldUniforms.uSnowCover;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;')
@@ -34,16 +46,25 @@ function holed(params, uni) {
         float range = distance((modelMatrix * vec4(position, 1.0)).xz, uHole.xy);
         transformed.y -= 5.0 * (1.0 - smoothstep(uHole.z, uHole.z + 16.0, range));`);
     }
+    if (sea !== null) {
+      sh.uniforms.uRelief = worldUniforms.uCloudNoise;
+      sh.uniforms.uSea = { value: sea };
+      sh.vertexShader = 'varying float vIncline;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvIncline = normal.y;');
+      sh.fragmentShader = 'varying float vIncline; uniform float uSea; uniform sampler2D uRelief;\n' + sh.fragmentShader;
+    }
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;\nuniform vec3 uHole;\nuniform vec3 uSq;\nuniform float uSnowCover;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;\nuniform vec3 uHole;\nuniform vec3 uSq;\nuniform float uSnowCover, uVibrance;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
 if (distance(vFarPos.xz, uHole.xy) < uHole.z) discard;
 if (abs(vFarPos.x - uSq.x) < uSq.z && abs(vFarPos.z - uSq.y) < uSq.z) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${params.vertexColors ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2));    // the worker\'s colours are sRGB' : ''}
+${sea !== null ? alpineColour : ''}
+float foliage = smoothstep(.008, .09, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+diffuseColor.rgb *= 1. + vec3(.36, .83, -.31) * (uVibrance - 1.) * foliage;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), uSnowCover * 0.8);`);
   };
-  mat.customProgramCacheKey = () => 'farland' + (params.vertexColors ? 'v' : '');
+  mat.customProgramCacheKey = () => sea !== null ? 'faralpine' : 'farland' + (params.vertexColors ? 'v' : '');
   return mat;
 }
 
@@ -81,9 +102,15 @@ export class FarTerrain {
     this.worker.postMessage({ t: 'init', size: world.size, seed: world.seed, height: world.height, sea: world.sea, format: world.format });
     this._build();
   }
+  _disposeMesh(l) {
+    if (!l.mesh) return;
+    this.group.remove(l.mesh);
+    l.mesh.geometry.dispose();
+    for (const tree of l.mesh.children) { tree.geometry.dispose(); tree.material.dispose(); }
+  }
   stop() {
     this.worker?.terminate(); this.worker = null;
-    for (const l of this.levels) if (l.mesh) { this.group.remove(l.mesh); l.mesh.geometry.dispose(); l.mat.dispose(); }
+    for (const l of this.levels) { this._disposeMesh(l); l.mat.dispose(); }
     this.levels = [];
     if (this.towns) { this.group.remove(this.towns); this.towns.geometry.dispose(); this.towns = null; }
     this.townsSig = '';
@@ -92,7 +119,7 @@ export class FarTerrain {
     this._q = this.quality;
     this.levels = LEVELS[this._q].map((L, i) => {
       const uni = { hole: { value: new THREE.Vector3(0, 0, 0) }, sq: { value: new THREE.Vector3(0, 0, -1) } };
-      return { ...L, i, uni, mat: holed({ vertexColors: true }, uni), mesh: null, cx: null, cz: null, pending: false, index: null };
+      return { ...L, i, uni, mat: holed({ vertexColors: true }, uni, isUltra(this._q) && this.world.format >= 5 ? this.world.sea : null), mesh: null, cx: null, cz: null, pending: false, index: null };
     });
   }
 
@@ -122,8 +149,9 @@ export class FarTerrain {
     g.setAttribute('color', new THREE.BufferAttribute(m.col, 3, true));
     g.setIndex(l.index);
     g.computeBoundingSphere();
-    if (l.mesh) { this.group.remove(l.mesh); l.mesh.geometry.dispose(); }
+    this._disposeMesh(l);
     l.mesh = new THREE.Mesh(g, l.mat);
+    if (m.trees.length) l.mesh.add(distantTrees(m.trees, l.uni));
     l.mesh.position.set(m.cx, 0, m.cz);
     l.mesh.matrixAutoUpdate = false; l.mesh.updateMatrix();
     l.mesh.castShadow = l.mesh.receiveShadow = false;
@@ -190,11 +218,13 @@ export class FarTerrain {
     // the real chunks cover a circle around the camera: the near ring leaves it to them
     const limit = Math.max(24, viewFar - 6);
     const hole = g.chunkRenderer?.surfaceReach(cam.x, cam.z, limit) ?? limit;
-    const [L0, L1] = this.levels;
-    L0.uni.hole.value.set(cam.x, cam.z, hole);
-    L1.uni.hole.value.set(cam.x, cam.z, hole);
-    if (L0.mesh) L1.uni.sq.value.set(L0.cx, L0.cz, L0.step * L0.n / 2 - L1.step * 1.5);
-    else L1.uni.sq.value.set(0, 0, -1);
+    let inner = null;
+    for (const l of this.levels) {
+      l.uni.hole.value.set(cam.x, cam.z, hole);
+      if (inner) l.uni.sq.value.set(inner.cx, inner.cz, inner.step * inner.n / 2 - l.step * 1.5);
+      else l.uni.sq.value.set(0, 0, -1);
+      if (l.mesh) inner = l;
+    }
     this.townUni.hole.value.set(cam.x, cam.z, limit);
     const now = performance.now();
     if (now > this._townT) { this._townT = now + 1500; this._updateTowns(); }

@@ -101,7 +101,7 @@ const composite = /* glsl */`
       float front = clamp(dot(normalize(ray), uSource), 0.0, 1.0);
       if (z < uNearFar.y * .999) {
         float dist = length(ray) * z;
-        float haze = 1.0 - exp(-max(0.0, dist - 9.0) * 0.00155);
+        float haze = 1.0 - exp(-max(0.0, dist - 9.0) * 0.00091);
         rgb = mix(rgb, uMist, haze * .81 * uSurface);
       }
       // Forward scattering is strongest at grazing angles, looking into the sun.

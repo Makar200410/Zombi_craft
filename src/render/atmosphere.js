@@ -34,6 +34,7 @@ function cloudNoise() {
 
 export function createAtmosphere(sky) {
   return new THREE.ShaderMaterial({
+    defines: { CLOUD_STEPS: 6 },
     uniforms: {
       ...sky, uNoise: { value: cloudNoise() }, uCloud: { value: new THREE.Color() },
       uHeight: { value: 108 }, uCover: { value: 0.1 }, uDrift: { value: new THREE.Vector4() },
@@ -86,23 +87,21 @@ export function createAtmosphere(sky) {
         // light estimates how much of each slice is shadowed by the neighbouring tower.
         vec2 base = cameraPosition.xz - uDrift.xy + ray * uHeight;
         vec2 light = uSunDir.xz * (1.0 - 2.0 * uNight) * 22.0;
-        float threshold = .59 - .29 * uCover;
-        float voxel = smoothstep(.1, .53, d.y);
+        float threshold = .565 - .263 * uCover;
         // Compress the path at grazing angles, so samples still overlap at the horizon.
-        vec2 span = mix(d.xz, ray, .12) * 18.0;
+        vec2 span = mix(d.xz, ray, .08) * 13.0;
         float beam = pow(max(0.0, sd), 10.0) * (1.0 - uOvercast);
         vec3 shade = mix(uTop * .78, uCloud, .21) * mix(.85, .38, uOvercast);
         vec3 lit = uCloud * (1.31 + .37 * sunset - .59 * uOvercast);
         vec3 silver = uSunColor * (1.0 - uNight) * beam;
         vec3 color = vec3(0.0);
         float transmission = 1.0;
-        for (int i = 0; i < 8; ++i) {
-          float h = float(i) / 7.0;
+        for (int i = 0; i < CLOUD_STEPS; ++i) {
+          float h = float(i) / float(CLOUD_STEPS - 1);
           vec2 p = (base + span * h) / 1024.0;
-          // Gently step the texture filter nearby to echo the blocks below.
-          vec2 cells = p * 256.0 - .5;
-          vec2 stepped = (floor(cells) + .5 + smoothstep(.12, .88, fract(cells))) / 256.0;
-          float density = texture2D(uNoise, mix(p, stepped, voxel)).r;
+          // Smaller turbulent edges break up the lobes without stepping the sky.
+          p *= 1.48;
+          float density = texture2D(uNoise, p).r * .81 + texture2D(uNoise, p * 3.7 + .32).r * .19;
           float profile = threshold + .21 * (h - .31) * (h - .31);
           float alpha = .76 * smoothstep(profile - .027, profile + .065, density);
           float shadow = texture2D(uNoise, p + light / 1024.0).r;
@@ -131,7 +130,7 @@ export function createAtmosphere(sky) {
         if (h > 0.0 && uNight > 0.0) {
           col += stars(d) * uNight * uNight * clear * smoothstep(.02, .23, h);
         }
-        // Keep the square silhouettes legible through the soft scattering halos.
+        // Solar halo and a separate pixelated lunar disc.
         vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir));
         vec2 uv = vec2(dot(d, right), dot(d, cross(uSunDir, right)));
         float r = max(abs(uv.x), abs(uv.y));
@@ -139,7 +138,7 @@ export function createAtmosphere(sky) {
         if (sd > 0.0) {
           float a = 1.0 - sd;
           float halo = .20 * exp(-6.0 * a) + .45 * exp(-54.0 * a) + 1.32 * exp(-300.0 * a);
-          float disc = 1.0 - smoothstep(.049, .052, r);
+          float disc = 1.0 - smoothstep(.028, .031, length(uv));
           col += (uSunColor * halo + vec3(3.8, 3., 1.7) * disc) * exposure * (1.0 - uNight);
         } else {
           float a = 1.0 + sd;

@@ -190,6 +190,13 @@ def(136, 'gate_open', { label: 'Автоворота (открыты)', tiles: {
 def(137, 'electric_fence', { label: 'Электрозабор', tiles: { top: 'casing_top', side: 'electric_fence' }, render: 'cutout', hardness: 4, cost: { iron: 3 }, drop: { iron: 1 }, tool: 'pick', electric: 'use', minAge: 4 });
 export const ELECTRICS = [B.CABLE, B.DYNAMO, B.SOLAR_PANEL, B.BATTERY, B.SWITCH_OFF, B.E_TURRET, B.FLOODLIGHT, B.GATE_CLOSED, B.ELECTRIC_FENCE];
 
+// Visual details only. Their base sprites keep old meshes valid while switching quality.
+export const FOLIAGE_DETAILS = {
+  meadow: 'tall_grass', wild_oats: 'tall_grass', fern: 'tall_grass',
+  oak_spray: 'leaves', pine_spray: 'spruce_leaves',
+  birch_spray: 'birch_leaves', acacia_spray: 'acacia_leaves',
+};
+
 // Every tile name used by blocks + extra overlay tiles. textures.js must draw all of these.
 export const TILE_NAMES = (() => {
   const s = new Set();
@@ -197,7 +204,7 @@ export const TILE_NAMES = (() => {
   for (let i = 0; i < 6; i++) s.add('destroy_' + i);   // mining crack overlay stages (transparent with dark cracks)
   s.add('water_flow');                                   // optional animated/side water
   s.add('ghost');                                        // blueprint ghost block overlay (translucent cyan grid)
-  return [...s];
+  return [...s, ...Object.keys(FOLIAGE_DETAILS)];
 })();
 
 export const isSolid = (id) => BLOCKS[id] ? BLOCKS[id].solid : false;

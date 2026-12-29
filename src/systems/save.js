@@ -184,7 +184,7 @@ export class SaveSystem {
     } catch (e) { /* ignore */ }
   }
   _meta(o) {
-    return { savedAt: o.savedAt || Date.now(), day: o.state?.day || 1, age: o.state?.age | 0, difficulty: o.state?.difficulty || 'normal', waves: o.state?.stats?.wavesSurvived || 0, seed: o.seed };
+    return { savedAt: o.savedAt || Date.now(), day: o.state?.day || 1, age: o.state?.age | 0, difficulty: o.state?.difficulty || 'normal', waves: o.state?.stats?.wavesSurvived || 0, seed: o.seed, format: o.format || 1 };
   }
   /** The last played world (for «Продолжить»), or null. */
   lastWorld() {
