@@ -51,6 +51,8 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
   const fancyLeaves = opts.fancyLeaves !== false;
   const lowDetail = !!opts.lowDetail;
   const ultra = opts.ultra && !lowDetail;
+  const leafDetail = ultra ? Math.max(0, Math.min(2, opts.leafDetail || 0)) : 0;
+  const isLeaf = id => id === B.LEAVES || id === B.BIRCH_LEAVES || id === B.SPRUCE_LEAVES || id === B.ACACIA_LEAVES;
   const size = world.size, HEIGHT = world.height, N = world.chunksX, cols = world.cols, lcols = world.lcols;
   const solid = new Bucket(), plants = new Bucket(), water = new Bucket(), glass = new Bucket();
   const x0 = cx * CHUNK, z0 = cz * CHUNK;
@@ -117,6 +119,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       // Break up repeating grass tiles. Noise in world coordinates groups the short tufts
       // across chunk seams, without adding any plants to the world's block data.
       let turn = 0;
+      if (ultra && isLeaf(id)) turn = Math.floor(hash2(x + y * 7, z + f * 13, 7719) * 4);
       if (ultra && f === 2 && (id === B.GRASS || id === B.DRY_GRASS || id === B.JUNGLE_GRASS)) {
         turn = Math.floor(hash2(x, z, 5621) * 4);
         if (id === B.GRASS && nb === B.AIR && ny < HEIGHT && (lightAt(x, ny, z) >> 4) >= 14) {
@@ -170,6 +173,20 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       const flip = aoArr[0] + aoArr[2] < aoArr[1] + aoArr[3];
       const bucket = isLava ? solid : isLiquid ? water : render === 3 ? glass : solid;   // lava is opaque and glows
       bucket.quad(P, F.n, UV, L, flip);
+    }
+    // Cosmetic branch-tip clusters at the outside of a canopy. No world data,
+    // collision, harvesting or chunk generation changes. One bounded cluster per leaf cell.
+    if (leafDetail && isLeaf(id) && hash2(x + y * 11, z, 938) < (leafDetail === 2 ? .36 : .20)) {
+      const dirs = [[1,0], [0,1], [-1,0], [0,-1]];
+      const start = Math.floor(hash2(x + y * 17, z, 891) * 4);
+      for (let side = 0; side < 4; side++) {
+        const [dx, dz] = dirs[(start + side) & 3];
+        const ax = x + dx, az = z + dz;
+        if (get(ax, y, az) !== B.AIR || (lightAt(ax, y, az) >> 4) < 9) continue;
+        const v = hash2(x, z + y * 13, 197), r = .18 + .11 * v, h = .42 + .22 * v;
+        addCross(x + .5 + dx * .50, y + .16 + v * .16, z + .5 + dz * .50, r, r * .8, h, uvOf(def.tiles.side), lightAt(ax, y, az));
+        break;
+      }
     }
   }
 

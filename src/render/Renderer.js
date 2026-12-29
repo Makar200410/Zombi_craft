@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { AirLightPass } from './AirLightPass.js';
 import { CHUNK } from '../world/World.js';
-import { QUALITY, viewChunks } from './quality.js';
+import { QUALITY, viewChunks, isUltra, pixelRatioFor } from './quality.js';
 import { Sky } from './Sky.js';
 import { HAZE } from './FarTerrain.js';
 import { worldUniforms } from './chunkMaterials.js';
@@ -115,7 +115,7 @@ export class Renderer {
   setQuality(q) {
     if (q === this._quality) { this.resize(); return; }
     this.game.quality = this._quality = q;
-    const r = this.renderer, config = QUALITY[q], ultra = q === 'ultra';
+    const r = this.renderer, config = QUALITY[q], ultra = isUltra(q);
     this.sky.setQuality(q);
     r.shadowMap.enabled = config.shadow > 0;
     this.sun.visible = this.moon.visible = !ultra;
@@ -144,14 +144,13 @@ export class Renderer {
     const q = this.game.quality;
     const dpr = window.devicePixelRatio || 1;
     const touch = this.game.isTouch;
-    let pr = q === 'low' ? Math.min(dpr, 1) : q === 'medium' ? Math.min(dpr, touch ? 1.25 : 1.5) : Math.min(dpr, 2);
-    pr *= this.renderScale || 1;
+
     // size from the actual element box (falls back to the window); CSS keeps the canvas at 100% of the window,
     // so a missed resize event can never leave it stuck at an old, narrower width
     const el = this.renderer.domElement;
     const W = Math.max(1, Math.round(el.clientWidth || innerWidth)), H = Math.max(1, Math.round(el.clientHeight || innerHeight));
     // Bound multisample memory on high-DPI phones and desktop screens beyond 4K.
-    if (q === 'ultra') pr = Math.min(pr, Math.sqrt((touch ? 2600000 : 8400000) / (W * H)));
+    const pr = pixelRatioFor(q, dpr, W, H, touch, this.renderScale || 1);
     this._size = W + 'x' + H + '@' + pr;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(W, H, false);
@@ -295,6 +294,7 @@ export class Renderer {
     const camFar = ft?.active ? HAZE[ft.quality] + 100 : 800;
     if (this.camera.far !== camFar) { this.camera.far = camFar; this.camera.updateProjectionMatrix(); }
     worldUniforms.uSkyLight.value = 1 - night * 0.7;
+    worldUniforms.uSaturation.value = THREE.MathUtils.clamp(Number(this.game.settings?.saturation) || 1, 0.8, 1.8);
     worldUniforms.uBlockLightStrength.value = 1.1 + night * 0.6;
     this.renderer.toneMappingExposure = 1.0 + night * 0.25;
     this.sky.baseY = (this.game.world?.sea ?? 20) - 20;      // cloud decks sit at the same height above the sea in every world

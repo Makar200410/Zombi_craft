@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isUltra } from './quality.js';
 import { mulberry32 } from '../core/rng.js';
 import { createAtmosphere } from './atmosphere.js';
 
@@ -104,7 +105,7 @@ export class Sky {
     scene.add(this.group);
   }
   setQuality(quality) {
-    this.ultra = quality === 'ultra';
+    this.ultra = isUltra(quality);
     if (this.ultra && !this.atmosphere) this.atmosphere = createAtmosphere(this.uniforms);
     this.dome.material = this.ultra ? this.atmosphere : this.basic;
     // Ultra draws the sky and both decks in one depth-tested pass after opaque terrain.

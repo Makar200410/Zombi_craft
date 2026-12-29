@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isUltra } from './quality.js';
 import { hdAtlas } from '../art/hdAtlas.js';
 import { detailNormal, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
 import { waterLighting, waterPars } from './ultraWater.js';
@@ -22,6 +23,7 @@ export const worldUniforms = {
   uBlockLightStrength: { value: 1.6 },
   uWind: { value: 1 },
   uWet: { value: 0 },               // 0..1 rain-soaked ground (darker, cooler)
+  uSaturation: { value: 1 },
   uSnowCover: { value: 0 },         // 0..1 snow settled on surfaces open to the sky
   uLampPos: { value: new THREE.Vector3() },   // the player's miner's lamp underground
   uLamp: { value: 0 },              // 0..1 its strength (0 on the surface)
@@ -64,6 +66,7 @@ uniform vec3 uLampPos;
 uniform float uLamp;
 uniform float uWet;
 uniform float uSnowCover;
+uniform float uSaturation;
 uniform float uSkyLight;
 uniform vec3 uBlockLightColor;
 uniform float uBlockLightStrength;
@@ -83,6 +86,8 @@ ${sampleAtlas}
 #else
 #include <map_fragment>
 #endif
+  float saturationLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  diffuseColor.rgb = clamp(mix(vec3(saturationLuma), diffuseColor.rgb, uSaturation), 0.0, 1.0);
 ${water ? `
 if (vLight.w > 0.35 && vLight.w < 1.45) {
   // the current (Minecraft's flowing water): bright ripples sliding along the flow, falling down waterfalls
@@ -166,7 +171,7 @@ ${wind}`);
 }
 
 export function setChunkQuality(materials, q) {
-  const ultra = q === 'ultra';
+  const ultra = isUltra(q);
   const hd = ultra ? hdAtlas() : null;
   materials.solid.normalMap = hd?.normals ?? null;
   const texture = hd?.color ?? materials.atlasTexture;
