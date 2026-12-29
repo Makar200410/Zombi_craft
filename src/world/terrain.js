@@ -183,7 +183,8 @@ export class TerrainGen extends TerrainGenV2 {
         if (zoneMat && y > zBot && y < zTop) id = zoneMat;
         const depth = h - y;
         if (depth === 0) {
-          if (b === 3) id = h < SEA ? (hash2(x, z, seed + 3) < 0.3 ? B.GRAVEL : B.SAND) : B.SAND;
+          if (world.format >= 7 && b === 3 && this.n5.noise2(x / 15, z / 15) > .12) id = B.GRAVEL;
+          else if (b === 3) id = h < SEA ? (hash2(x, z, seed + 3) < 0.3 ? B.GRAVEL : B.SAND) : B.SAND;
           else if (b === 4) id = hash2(x, z, seed + 4) < 0.35 ? B.DARK_STONE : (hash2(x, z, seed + 5) < 0.5 ? B.GRAVEL : B.DIRT);
           else if (b === 6) id = mesa ? B.RED_SAND : B.SAND;
           else if (b === 7) id = h < SEA ? B.DIRT : B.DRY_GRASS;
@@ -196,6 +197,7 @@ export class TerrainGen extends TerrainGenV2 {
           if (b === 6) id = depth < 3 ? (mesa ? B.RED_SAND : B.SAND) : B.SANDSTONE;
           if (b === 8 && depth < 2) id = B.MUD;
           if (b === 2 && h > SEA + 21) id = B.STONE;
+          if (world.format >= 7 && b === 2 && depth <= 2 && h > SEA + 56 && this.surfaceTop(x, z, h, b) === B.SNOW) id = B.SNOW;
         } else if (b === 6 && depth < 12) id = B.SANDSTONE;
         else if (depth < 9 && cv < 0.5 - depth * 0.05) id = B.DIRT;      // dirt pockets just below the soil
         if (mesa && depth > 0 && y > SEA) id = (y % 5) < 2 ? B.RED_SAND : (y % 5 === 2 ? B.SAND : B.SANDSTONE);

@@ -7,7 +7,7 @@ import { createChunkMaterials, setChunkQuality } from './chunkMaterials.js';
 
 const KINDS = ['solid', 'plants', 'water', 'glass'];
 // sections no sky light reaches (deep caves) are drawn only when the camera is about this close to them vertically
-const CAVE_VIEW = 56;
+const CAVE_VIEW = 56, CAVE_RADIUS = 96;
 
 /**
  * Owns the terrain meshes, one per chunk section (16 × SECTION × 16). Rebuilds dirty sections within a per-frame
@@ -23,10 +23,29 @@ export class ChunkRenderer {
     this.materials = createChunkMaterials(game.atlas.texture);
     setChunkQuality(this.materials, game.quality);
     this._minH = new Map();    // chunk -> lowest surface height in it
+    // Each section waits at most once. Distant and underground jobs have no queue
+    // until the camera moves close enough, even while multiplayer keeps their chunks loaded.
+    this._pending = new Map();
+    this._queues = [];
     game.scene.add(this.group);
-    game.bus?.on('chunk:generated', ({ cx, cz }) => this._minH.delete(cx + ',' + cz));
-    game.bus?.on('chunk:unloaded', ({ cx, cz }) => this.dropChunk(cx, cz));
+    this._offGenerated = game.bus?.on('chunk:generated', ({ cx, cz }) => this._minH.delete(cx + ',' + cz));
+    this._offUnloaded = game.bus?.on('chunk:unloaded', ({ cx, cz }) => this.dropChunk(cx, cz));
     this._startMesher();
+  }
+  dispose() {
+    this._offGenerated?.();
+    this._offUnloaded?.();
+    this.mesher?.terminate();
+    this.group.removeFromParent();
+    this.group.traverse(o => o.geometry?.dispose());
+    // The atlas textures are shared between sessions.
+    for (const material of Object.values(this.materials)) if (material?.isMaterial) material.dispose();
+    this.group.clear();
+    this.meshes.clear();
+    this._pending.clear();
+    this._queues.length = this.ready.length = 0;
+    this.inflight.clear();
+    this._minH.clear();
   }
   /** Meshing runs in a background worker where there is one (the main thread only builds the GPU buffers). */
   _startMesher() {
@@ -37,15 +56,33 @@ export class ChunkRenderer {
       const w = this.world, uvs = {};
       for (const n of TILE_NAMES) uvs[n] = this.game.atlas.uv(n);
       this.mesher = new Worker(new URL('../world/meshWorker.js', import.meta.url), { type: 'module' });
-      this.mesher.onmessage = (e) => { if (e.data?.t === 'mesh') { this.inflight.delete(e.data.key); this.ready.push(e.data); } };
-      this.mesher.onerror = (e) => { console.warn('[chunks] mesh worker failed, meshing on the main thread', e?.message); this.mesher = null; this.inflight.clear(); };
-      this.mesher.postMessage({ t: 'init', size: w.size, height: w.height, chunksX: w.chunksX, uvs });
+      this.mesher.onmessage = (e) => { if (e.data?.t === 'mesh') this.ready.push(e.data); };
+      this.mesher.onerror = (e) => {
+        console.warn('[chunks] mesh worker failed, meshing on the main thread', e?.message);
+        this.mesher?.terminate(); this.mesher = null;
+        for (const key of this.inflight.keys()) this.world.dirty.add(key);
+        this.inflight.clear(); this.ready.length = 0;
+      };
+      this.mesher.postMessage({ t: 'init', size: w.size, height: w.height, sea: w.sea, chunksX: w.chunksX, uvs });
     } catch (e) { this.mesher = null; }
   }
   /** Sends a section to the mesh worker: its chunk and the 8 around it, only the layers the mesher looks at. */
   _post(key) {
     const [cx, cz, sy] = parse(key);
     const w = this.world, H = w.height, N = w.chunksX;
+    // Most columns end in empty sky. Avoid copying the whole 3x3
+    // neighbourhood to discover that there is nothing to mesh.
+    if (sy * SECTION > w.sea) {
+      const col = w.cols[cz * N + cx];
+      const end = 256 * Math.min(H, (sy + 1) * SECTION);
+      let i = 256 * sy * SECTION;
+      while (i < end && col[i] === 0) i++;
+      if (i === end) {
+        const slot = this.meshes.get(key);
+        if (slot) this._drop(key, slot);
+        return;
+      }
+    }
     const ya = Math.max(0, sy * SECTION - 2), yb = Math.min(H - 1, (sy + 1) * SECTION + 1);
     const opts = this._opts(cx, cz);
     const blocks = [], light = [], transfer = [];
@@ -67,7 +104,8 @@ export class ChunkRenderer {
     const cam = this.game.camera.position;
     const d2 = this.game.running ? hdist(cx, cz, cam.x, cam.z) : hdist(cx, cz, this.world.homeX, this.world.homeZ);
     const details = !ultra || d2 < QUALITY[this.game.quality].detailRadius ** 2;
-    return { ultra, details, leafDetail: this.game.quality === 'ultraHigh' ? 2 : 1, fancyLeaves: !lowDetail && details, lowDetail };
+    const rounded = ultra && d2 < QUALITY[this.game.quality].bevelRadius ** 2;
+    return { compact: true, ultra, details, rounded, leafDetail: this.game.quality === 'ultraHigh' ? 2 : 1, fancyLeaves: !lowDetail && details, lowDetail };
   }
   /** Lowest surface in a chunk: sections well below it are underground. */
   minSurface(cx, cz) {
@@ -86,10 +124,10 @@ export class ChunkRenderer {
   /** Mesh only the sections around a point now (and not the deep caves); the rest are meshed lazily. */
   buildNear(x, z, radius = 88) {
     const r2 = radius * radius;
-    for (const k of [...this.world.dirty]) {
+    for (const k of new Set([...this.world.dirty, ...this._pending.keys()])) {
       const [cx, cz, sy] = parse(k);
       if (hdist(cx, cz, x, z) > r2 || this._underground(cx, cz, sy)) continue;
-      this.rebuild(k); this.world.dirty.delete(k);
+      this._forget(k); this.rebuild(k); this.world.dirty.delete(k);
     }
   }
   buildAll() {
@@ -106,8 +144,11 @@ export class ChunkRenderer {
     if (!this.world.isGenerated(cx * CHUNK, cz * CHUNK)) return;        // unloaded while it was being meshed
     let slot = this.meshes.get(key);
     if (!KINDS.some(k => data[k])) { if (slot) this._drop(key, slot); return; }
-    if (!slot) { slot = { y0: sy * SECTION, y1: (sy + 1) * SECTION }; this.meshes.set(key, slot); }
-    slot.sky = data.sky; slot.detailed = data.detailed;
+    if (!slot) {
+      slot = { cx, cz, y0: sy * SECTION, y1: (sy + 1) * SECTION, deep: this._underground(cx, cz, sy) };
+      this.meshes.set(key, slot);
+    }
+    slot.sky = data.sky; slot.detailed = data.detailed; slot.rounded = data.rounded;
     const shadows = this.game.quality !== 'low';
     for (const kind of KINDS) {
       const d = data[kind];
@@ -115,9 +156,9 @@ export class ChunkRenderer {
       if (!d) { if (mesh) { this.group.remove(mesh); mesh.geometry.dispose(); slot[kind] = null; } continue; }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(d.position, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(d.normal, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
-      g.setAttribute('light', new THREE.BufferAttribute(d.light, 4));
+      g.setAttribute('normal', new THREE.BufferAttribute(d.normal, 3, true));
+      g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2, true));
+      g.setAttribute('light', new THREE.Float16BufferAttribute(d.light.buffer, 4));
       g.setIndex(new THREE.BufferAttribute(d.index, 1));
       // A branch belongs to its trunk's section but can extend into a neighbour.
       const pad = isUltra(this.game.quality) && (kind === 'solid' || kind === 'plants') ? 6 : 1;
@@ -144,23 +185,31 @@ export class ChunkRenderer {
   _drop(key, slot) {
     for (const kind of KINDS) if (slot[kind]) { this.group.remove(slot[kind]); slot[kind].geometry.dispose(); }
     this.meshes.delete(key);
+    this._coverage = null;
   }
   /** Removes the meshes of an unloaded chunk. */
   dropChunk(cx, cz) {
-    for (let sy = 0; sy < this.world.sections; sy++) { const k = cx + ',' + cz + ',' + sy; const s = this.meshes.get(k); if (s) this._drop(k, s); }
+    for (let sy = 0; sy < this.world.sections; sy++) {
+      const key = cx + ',' + cz + ',' + sy;
+      this._forget(key);
+      const slot = this.meshes.get(key);
+      if (slot) this._drop(key, slot);
+    }
     this._minH.delete(cx + ',' + cz);
   }
   _visible(key, slot) {
     const cam = this.game.camera.position;
     const fog = this.game.scene.fog;
     const far = (this.game.renderer?.viewFar || (fog ? fog.far : 200)) + (this.game.quality === 'low' ? 10 : 20);
-    const [cx, cz] = parse(key);
-    const d2 = hdist(cx, cz, cam.x, cam.z);
+    const d2 = hdist(slot.cx, slot.cz, cam.x, cam.z);
     if (d2 > far * far) return false;
     // Use separate enter and exit radii to avoid rebuilding on every step at a boundary.
-    const radius = QUALITY[this.game.quality].detailRadius;
-    if (slot.sky && this.game.running && radius &&
-        (slot.detailed ? d2 > (radius + 14) ** 2 : d2 < (radius - 14) ** 2) && !this.inflight.has(key)) this.world.dirty.add(key);
+    const { detailRadius, bevelRadius } = QUALITY[this.game.quality];
+    if (detailRadius && this.game.running && !this.inflight.has(key)) {
+      const foliageChange = slot.sky && (slot.detailed ? d2 > (detailRadius + 14) ** 2 : d2 < (detailRadius - 14) ** 2);
+      const bevelChange = slot.rounded ? d2 > (bevelRadius + 9) ** 2 : d2 < (bevelRadius - 9) ** 2;
+      if (foliageChange || bevelChange) this.world.dirty.add(key);
+    }
     if (slot.sky) return true;
     // a dark cave section: only when the camera is near it in height
     const dy = cam.y < slot.y0 ? slot.y0 - cam.y : cam.y > slot.y1 ? cam.y - slot.y1 : 0;
@@ -173,6 +222,13 @@ export class ChunkRenderer {
   /** Radius covered by real surface meshes. At startup and after a teleport this
    * can be much smaller than the draw distance while workers fill the outer ring. */
   surfaceReach(x, z, limit) {
+    // Every cull (or loss of geometry) invalidates this bound. Until then,
+    // subtract camera travel so the horizon can never expose unloaded space.
+    const prev = this._coverage;
+    if (prev) {
+      const movement = Math.hypot(x - prev.x, z - prev.z);
+      if (movement < 4) return Math.max(10, Math.min(limit, prev.reach - movement));
+    }
     const w = this.world;
     const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
     const r = Math.ceil(limit / CHUNK) + 1;
@@ -185,11 +241,54 @@ export class ChunkRenderer {
       if (!slot?.solid?.visible && !slot?.water?.visible) distanceSq = d;
     }
     // Half a chunk diagonal plus room for the low-detail mesh to dip under the edge.
-    return Math.max(10, Math.sqrt(distanceSq) - 12);
+    const reach = Math.max(10, Math.sqrt(distanceSq) - 12);
+    this._coverage = { x, z, reach };
+    return reach;
   }
   /** Hide sections inside the fog or deep below / above the camera (big win on phones). */
   cullDistant() {
-    for (const [key, slot] of this.meshes) this._applyVis(key, slot);
+    this._coverage = null;
+    const cam = this.game.camera.position;
+    for (const [key, slot] of this.meshes) {
+      // A long walk across the surface must not retain an equally long
+      // trail of underground geometry. Keep the data for the return trip.
+      if (slot.deep && hdist(slot.cx, slot.cz, cam.x, cam.z) > (CAVE_RADIUS + CHUNK) ** 2) {
+        this._drop(key, slot);
+        this.world.dirty.add(key);
+      } else this._applyVis(key, slot);
+    }
+  }
+  _forget(key) {
+    this._pending.get(key)?.queue?.delete(key);
+    this._pending.delete(key);
+  }
+  // Group by distance instead of sorting thousands of keys on every frame.
+  // Bucket 0 is for immediate edits. The other rings are half a chunk wide.
+  _schedule(key, job, cam, reach) {
+    const h2 = hdist(job.cx, job.cz, cam.x, cam.z);
+    const dy = Math.max(0, job.y - cam.y, cam.y - job.y - SECTION);
+    if (h2 > reach * reach || (job.deep && (dy > CAVE_VIEW + 8 || h2 > CAVE_RADIUS ** 2))) { job.queue = null; return; }
+    const band = Math.max(0, Math.ceil((Math.sqrt(h2 + dy * dy * 2) - 20) / 8));
+    job.queue = this._queues[band] ??= new Set();
+    job.queue.add(key);
+  }
+  _scheduleDirty(cam, reach) {
+    const prev = this._origin;
+    if (!prev || Math.abs(prev.reach - reach) >= 6 || Math.abs(prev.y - cam.y) >= 6 ||
+        (prev.x - cam.x) ** 2 + (prev.z - cam.z) ** 2 >= 36) {
+      this._origin = { x: cam.x, y: cam.y, z: cam.z, reach };
+      for (const queue of this._queues) queue?.clear();
+      for (const [key, job] of this._pending) this._schedule(key, job, cam, reach);
+    }
+    for (const key of this.world.dirty) {
+      if (this._pending.has(key)) continue;
+      const [cx, cz, sy] = parse(key);
+      if (!this.world.isGenerated(cx * CHUNK, cz * CHUNK)) continue;
+      const job = { cx, cz, y: sy * SECTION, deep: this._underground(cx, cz, sy), queue: null };
+      this._pending.set(key, job);
+      this._schedule(key, job, cam, reach);
+    }
+    this.world.dirty.clear();
   }
   update() {
     if ((this._cullT = (this._cullT || 0) + 1) % 10 === 0) this.cullDistant();
@@ -211,49 +310,27 @@ export class ChunkRenderer {
     // finished meshes from the worker go on screen within a small budget
     if (this.ready.length) {
       const t0 = performance.now();
-      while (this.ready.length && performance.now() - t0 < 4) { const r = this.ready.shift(); this._apply(r.key, r.data); }
-    }
-    const dirty = this.world.dirty;
-    if (!dirty.size) return;
-    const cam = this.game.camera.position;
-    // only sections that could be seen (inside the fog + margin; deep caves only near the camera)
-    const fog = this.game.scene.fog;
-    const reach = (this.game.renderer?.viewFar || (fog ? fog.far : 200)) + 32, r2 = reach * reach;
-    const keys = [], dd = new Map();
-    for (const k of dirty) {
-      const [cx, cz, sy] = parse(k);
-      const h2 = hdist(cx, cz, cam.x, cam.z);
-      if (h2 > r2) continue;
-      const y0 = sy * SECTION, y1 = y0 + SECTION;
-      const dy = cam.y < y0 ? y0 - cam.y : cam.y > y1 ? cam.y - y1 : 0;
-      if (dy > CAVE_VIEW + 8 && this._underground(cx, cz, sy)) continue;
-      keys.push(k); dd.set(k, h2 + dy * dy * 2);
-    }
-    if (!keys.length) return;
-    keys.sort((a, b) => dd.get(a) - dd.get(b));
-    if (this.mesher) {
-      // right around the camera (the player digging and building) at once, so edits never lag a frame
-      const t0 = performance.now();
-      for (const k of keys) {
-        if (dd.get(k) > 20 * 20 || performance.now() - t0 > 4) break;
-        if (this.inflight.has(k)) continue;
-        this.rebuild(k); dirty.delete(k);
+      while (this.ready.length && performance.now() - t0 < 4) {
+        const r = this.ready.shift();
+        this.inflight.delete(r.key);
+        this._apply(r.key, r.data);
       }
-      // the rest nearest first, a handful in flight (a section edited again meanwhile is simply sent again later)
-      for (const k of keys) {
-        if (!dirty.has(k)) continue;
-        if (this.inflight.size >= 6) break;
-        if (this.inflight.has(k)) continue;
-        dirty.delete(k);
-        this._post(k);
-      }
-      return;
     }
+    const fog = g.scene.fog;
+    this._scheduleDirty(g.camera.position, (g.renderer?.viewFar || (fog ? fog.far : 200)) + 32);
     const t0 = performance.now();
-    for (const k of keys) {
-      this.rebuild(k);
-      dirty.delete(k);
-      if (performance.now() - t0 > 6) break;
+    for (let i = 0; i < this._queues.length; i++) {
+      const queue = this._queues[i];
+      if (!queue?.size) continue;
+      for (const key of queue) {
+        if (this.inflight.has(key)) continue;
+        if (performance.now() - t0 >= 6) return;
+        if (this.mesher && (i > 0 || performance.now() - t0 >= 4)) {
+          if (this.inflight.size >= 6) return;
+          this._post(key);
+        } else this.rebuild(key);
+        this._forget(key);
+      }
     }
   }
   setQuality(q) {

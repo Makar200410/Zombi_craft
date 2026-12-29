@@ -1,31 +1,6 @@
 import * as THREE from 'three';
 import { worldUniforms } from './chunkMaterials.js';
 
-// Triplanar-like projections elongated along avalanche gullies. Use the same
-// periodic noise map as the atmosphere, without another texture allocation.
-export const alpineColour = /* glsl */`
-  float altitude = vFarPos.y - uSea;
-  vec2 p = vFarPos.xz;
-  float rock = smoothstep(15., 26., altitude);
-  if (altitude > 1.) {
-    vec2 cliff = p + vFarPos.y * vec2(.29, -.13);
-    float ribs = texture2D(uRelief, cliff * .017).r - .5;
-    float crack = texture2D(uRelief, cliff * .061 + ribs * .023).r - .5;
-    float grain = texture2D(uRelief, p * .12 + vFarPos.y * .065).r - .5;
-    float roughness = ribs * .84 + crack * .57 + grain * .43;
-    diffuseColor.rgb *= clamp(.86 + roughness * 2.7, .36, 1.46);
-    vec3 slate = vec3(.092, .109, .133) * clamp(.86 + roughness * 3.9, .18, 2.2);
-    float steep = 1.0 - clamp(vIncline, .0, 1.);
-    // Narrow fissures break the snow line and expose slate in the gullies.
-    float gully = 1. - smoothstep(.0, .042, abs(ribs - .06 + .21 * grain));
-    slate *= 1. - .43 * gully;
-    float line = altitude - gully * 7. - 32. - steep * 20. + ribs * 54. + crack * 29. + grain * 12.;
-    float snow = smoothstep(-2., 1., line);
-    vec3 glacier = mix(vec3(.50, .61, .73), vec3(1.), smoothstep(-.4, .13, roughness));
-    diffuseColor.rgb = mix(diffuseColor.rgb, mix(slate, glacier, snow), rock);
-  }
-`;
-
 // One instanced, camera-facing quad per distant crown. No individual meshes,
 // shadow passes or texture atlas accesses for these distant trees.
 export function distantTrees(data, uni) {

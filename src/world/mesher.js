@@ -1,6 +1,8 @@
 // Builds chunk geometry buffers (world-space positions) with smooth lighting + ambient occlusion.
 // Output buckets: solid (opaque + cutout cubes), plants (cross sprites, double sided), water, glass.
+import { DataUtils } from 'three';
 import { BLOCKS, B, LEAF_BLOCKS, WATER_IDS } from '../core/blocks.js';
+import { bevelFace } from './bevel.js';
 import { treeDetail } from './treeDetail.js';
 import { hash2, Simplex } from '../core/rng.js';
 import { CHUNK, SECTION, LIGHT_BLOCKING, SOLID } from './World.js';
@@ -17,6 +19,7 @@ const FACES = [
 ];
 const SHAPE = new Uint8Array(256);   // 0 none, 1 cube, 2 cross, 3 liquid
 const RENDER = new Uint8Array(256);  // 0 none, 1 opaque, 2 cutout, 3 transparent
+const ROCK = new Set([B.STONE, B.SNOW, B.GRAVEL]);
 const meadow = new Simplex(7619);
 for (const b of BLOCKS) if (b) {
   SHAPE[b.id] = b.shape === 'cube' ? 1 : b.shape === 'cross' ? 2 : b.shape === 'liquid' ? 3 : 0;
@@ -38,11 +41,26 @@ class Bucket {
     else this.idx.push(c, c + 1, c + 2, c, c + 2, c + 3);
     this.count += 4;
   }
-  result() {
+  result(compact) {
     if (!this.count) return null;
+    // World positions need full precision at 16 km. Normals, atlas UVs and
+    // lighting fit in 15 bytes instead of 36, including negative foam weights.
+    let normal, uv, light;
+    if (compact) {
+      normal = new Int8Array(this.nrm.length);
+      uv = new Uint16Array(this.uv.length);
+      light = new Uint16Array(this.light.length);
+      for (let i = 0; i < normal.length; i++) normal[i] = Math.round(this.nrm[i] * 127);
+      for (let i = 0; i < uv.length; i++) uv[i] = Math.round(this.uv[i] * 65535);
+      for (let i = 0; i < light.length; i++) light[i] = DataUtils.toHalfFloat(this.light[i]);
+    } else {
+      normal = new Float32Array(this.nrm);
+      uv = new Float32Array(this.uv);
+      light = new Float32Array(this.light);
+    }
     return {
-      position: new Float32Array(this.pos), normal: new Float32Array(this.nrm), uv: new Float32Array(this.uv),
-      light: new Float32Array(this.light), index: this.count > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx),
+      position: new Float32Array(this.pos), normal, uv, light,
+      index: this.count > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx),
     };
   }
 }
@@ -52,6 +70,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
   const lowDetail = !!opts.lowDetail;
   const ultra = !!opts.ultra && !lowDetail;
   const distant = ultra && opts.details === false, detailed = ultra && !distant;
+  const rounded = detailed && !!opts.rounded;
   const fancyLeaves = opts.fancyLeaves !== false && !distant;
   const size = world.size, HEIGHT = world.height, N = world.chunksX, cols = world.cols, lcols = world.lcols;
   const solid = new Bucket(), plants = new Bucket(), water = new Bucket(), glass = new Bucket();
@@ -132,7 +151,8 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       // Retain one layer of internal foliage for depth through the cutouts.
       if (foliage && nb === id && (f & 1)) continue;
       // tile uv
-      const t = uvOf(isLiquid && !isLava ? 'water' : def.tiles[F.tile]);
+      const alpineSnow = ultra && id === B.SNOW && y > world.sea + 25;
+      const t = uvOf(isLiquid && !isLava ? 'water' : alpineSnow ? 'snow' : def.tiles[F.tile]);
       // Break up repeating grass tiles. Noise in world coordinates groups the short tufts
       // across chunk seams, without adding any plants to the world's block data.
       let turn = foliage ? Math.floor(hash2(x, z, y * 71 + f) * 4) : 0;
@@ -144,6 +164,9 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
           if (hash2(x, z, 7619) < density) crossQuads(x, ny, z, B.TALL_GRASS, true);
         }
       }
+      // Mirror individual lengths of clay and timber to break up repeated marks.
+      if (ultra && F.n[1] === 0 && (id === B.WATTLE || id === B.PLANKS || id === B.THATCH) &&
+          hash2(x, z, 741 + y) < .5) turn = -1;
       // corner positions
       let top = 1;
       if (isLava && get(x, y + 1, z) !== id) top = 0.875;
@@ -165,7 +188,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         if (lift && py === y) py += lift;
         if (isLiquid && py > y + 0.5) py = y + (isWater ? (waterTop ? cornerHeight(get, solidAt, px, y, pz) : 1) : top);
         P[c * 3] = px; P[c * 3 + 1] = py; P[c * 3 + 2] = pz;
-        const uv = ((c + turn) & 3) * 2;
+        const uv = (turn < 0 ? c ^ 1 : (c + turn) & 3) * 2;
         UV[uv] = a ? t[2] : t[0];
         UV[uv + 1] = b ? t[1] : t[3];
         // AO + smooth light: sample the 4 cells in front of this vertex
@@ -200,7 +223,14 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       }
       const flip = aoArr[0] + aoArr[2] < aoArr[1] + aoArr[3];
       const bucket = isLava ? solid : isLiquid ? water : render === 3 ? glass : solid;   // lava is opaque and glows
+      if (rounded && render === 1 && !isLiquid && !trunk &&
+          bevelFace(solid, occ, x, y, z, F, P, UV, L, flip)) continue;
+      // Smooth distant highland lighting over stairs. Each vertex has the same
+      // density gradient on either side of the chunk border. No collision changes.
+      const slope = ultra && !rounded && ROCK.has(id) && y > world.sea + 13;
+      if (slope) for (let i = 3; i < 16; i += 4) L[i] = -1;
       bucket.quad(P, F.n, UV, L, flip);
+      if (slope) smoothSlope(bucket, P, occ);
     }
     // Cosmetic branch-tip clusters at the outside of a canopy. No world data,
     // collision, harvesting or chunk generation changes. One bounded cluster per leaf cell.
@@ -290,5 +320,24 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
     }
   }
 
-  return { solid: solid.result(), plants: plants.result(), water: water.result(), glass: glass.result(), detailed, sky: skySeen > 0 };
+  return { solid: solid.result(opts.compact), plants: plants.result(opts.compact), water: water.result(opts.compact), glass: glass.result(opts.compact), detailed, rounded, sky: skySeen > 0 };
+}
+
+// The outward normal is the gradient of the eight surrounding solid/air cells.
+function smoothSlope(bucket, p, occ) {
+  for (let k = 0; k < 12; k += 3) {
+    const x = p[k], y = p[k+1], z = p[k+2];
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = i & 1, b = (i >> 1) & 1, c = i >> 2;
+      if (!occ(x-a, y-b, z-c)) continue;
+      nx += 2*a-1; ny += 2*b-1; nz += 2*c-1;
+    }
+    const length = Math.sqrt(nx*nx + ny*ny + nz*nz);
+    if (!length) continue;
+    const j = bucket.nrm.length - 12 + k;
+    bucket.nrm[j] = nx / length;
+    bucket.nrm[j+1] = ny / length;
+    bucket.nrm[j+2] = nz / length;
+  }
 }

@@ -1,0 +1,164 @@
+/* In-game windows. The inventory uses .zc-pack and has its own layout. */
+.zc-research > .zc-rs-panel, .zc-command, .zc-inspector.zc-panel {
+  --ink:#f8f2df; --ink-2:#c7d4d1; --muted:#a6b6b7; --gold:#efc683; --gold-hi:#ffe6ae;
+  --mint:#8dddb1; --line:#e5d5ae29; --edge:#ebd19756; --well:#091419a8;
+  --tile:linear-gradient(135deg,#233439,#19262b); --gilt:linear-gradient(#ffe29b,#dfaa58);
+  color:var(--ink); font:400 14px/1.42 Inter,system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  scrollbar-color:#6d8182 transparent;
+}
+.zc-research > .zc-rs-panel, .zc-command > .zc-panel, .zc-inspector.zc-panel {
+  background:linear-gradient(120deg,#1b2a2e,#10191e 58%,#17262b);
+  border:1px solid #a48754; border-radius:16px;
+  box-shadow:inset 0 0 0 4px #0c161abb,inset 0 0 0 5px #dabb7a25,0 16px 56px #0007;
+}
+:is(.zc-rs-panel,.zc-inspector).zc-panel.ornate::before,
+:is(.zc-rs-panel,.zc-inspector).zc-panel.ornate::after { content:none; }
+.zc-rs-panel .zc-rs-head, .zc-command .zc-sheet-head {
+  flex:none; gap:12px; padding:12px 18px; border-bottom:1px solid var(--line);
+  background:linear-gradient(110deg,#6690841c,#060e13a6); border-radius:15px 15px 0 0;
+}
+.zc-rs-panel .zc-rs-title, .zc-command .zc-sheet-title, .zc-inspector .zc-ins-title b, .zc-rs-panel .zc-rs-dhead b {
+  font:700 22px/1.08 var(--f-body); color:var(--gold-hi); text-shadow:none;
+}
+.zc-rs-panel .zc-rs-title { font-size:30px; flex:none; gap:12px; }
+.zc-rs-panel .zc-inv-hint { color:var(--ink-2); margin:0 0 0 auto; text-align:right; }
+.zc-rs-panel :is(.zc-rv-body,.zc-qj-body,.zc-cr-grid,.zc-rs-view,.zc-rs-detail),
+.zc-command :is(.zc-people-body,.zc-cards), .zc-inspector.zc-panel {
+  overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#6d8182 transparent;
+}
+
+/* Shared controls and active tab treatment. */
+:is(.zc-rs-panel,.zc-command,.zc-inspector) :is(.zc-btn,.zc-iconbtn,.zc-chipbtn,.zc-input,.zc-select) {
+  font:600 13px/1.25 Inter,system-ui,sans-serif; letter-spacing:normal; color:var(--ink);
+  border:1px solid var(--line); border-radius:8px; background-color:var(--well);
+  box-shadow:none; text-shadow:none;
+}
+:is(.zc-rs-panel,.zc-command,.zc-inspector) :is(.zc-btn,.zc-iconbtn,.zc-chipbtn) {
+  background:#eed9a00a; border-color:var(--edge); padding-inline:10px;
+}
+:is(.zc-rs-panel,.zc-command,.zc-inspector) .zc-iconbtn { padding:0; border-color:var(--line); }
+:is(.zc-rs-panel,.zc-command,.zc-inspector) :is(.zc-btn.primary,.zc-chipbtn.sel) {
+  color:#33210b; background:var(--gilt); box-shadow:0 2px 0 #926533;
+}
+:is(.zc-rs-panel,.zc-command,.zc-inspector) :is(.zc-btn,.zc-iconbtn,.zc-chipbtn):enabled:hover { border-color:var(--gold); filter:brightness(1.1); }
+:is(.zc-rs-panel,.zc-command,.zc-inspector) :is(.zc-btn,.zc-chipbtn):disabled {
+  cursor:not-allowed; filter:none; opacity:1; color:#99a9a9; border-color:var(--line); background:#0b151a70; box-shadow:none;
+}
+:is(.zc-rs-panel,.zc-command,.zc-inspector) :is(button,input,select,textarea):focus-visible { outline:2px solid var(--gold); outline-offset:-2px; }
+:is(.zc-command,.zc-inspector) :is(.zc-btn,.zc-iconbtn).danger { color:#ffd2bd; border-color:#e1796466; background:#532f30; }
+:is(.zc-command,.zc-inspector) .zc-select option { color:var(--ink); background:#17262b; }
+:is(.zc-rs-panel,.zc-command) .zc-cats, .zc-rs-panel .zc-cr-stations {
+  min-width:0; flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; touch-action:pan-x;
+}
+:is(.zc-rs-panel,.zc-command) .zc-cats .zc-chipbtn, .zc-rs-panel .zc-swap button, .zc-command .zc-tab {
+  font:600 13px/1.2 Inter,system-ui,sans-serif; color:var(--ink-2); text-shadow:none;
+  background:none; border:0; border-bottom:2px solid transparent; border-radius:7px 7px 0 0; box-shadow:none;
+}
+:is(.zc-rs-panel,.zc-command) .zc-cats .zc-chipbtn:is(.sel,.on), .zc-rs-panel .zc-swap button.sel, .zc-command .zc-tab.sel {
+  background:linear-gradient(transparent,#e5b46324); color:var(--gold-hi); border-color:var(--gold);
+}
+.zc-command .zc-tab:hover, .zc-rs-panel .zc-swap button:hover { background-color:#faca7817; }
+
+/* Recipes, stations and queue. */
+.zc-rs-panel .zc-swap { border-bottom:1px solid var(--line); padding:4px 12px 0; }
+.zc-rs-panel .zc-swap .zc-key-badge { color:inherit; border-color:var(--line); background:var(--well); }
+.zc-rs-panel .zc-cr-stations { margin:0; padding:1px; }
+.zc-rs-panel .zc-cr-st { flex:none; padding:4px 8px; color:var(--muted); background:var(--well); border-radius:6px; }
+.zc-rs-panel .zc-cr-st.on, .zc-rs-panel .zc-cr-card .zc-chipbtn.on, .zc-command .zc-iconbtn.ok {
+  color:var(--mint); border-color:#60947f; background:#1b4239; box-shadow:inset 0 0 0 1px #60947f;
+}
+.zc-rs-panel .zc-cr-queue { background:var(--well); box-shadow:inset 0 0 0 1px var(--line); }
+.zc-rs-panel .zc-cr-track .zc-rpill-fill { transform:none; width:0; background:linear-gradient(90deg,#477c76,var(--mint)); }
+.zc-rs-panel :is(.zc-cr-grid,.zc-qj-body,.zc-rv-body) { padding:14px 18px 18px; gap:12px; }
+.zc-rs-panel .zc-cr-grid:not(.rigs) { grid-template-columns:repeat(auto-fill,minmax(min(100%,212px),1fr)); }
+.zc-rs-panel :is(.zc-cr-card,.zc-rv-town,.zc-qj-q,.zc-rs-detail), .zc-command :is(.zc-bcard,.zc-job), .zc-inspector .zc-ins-job {
+  min-width:0; color:var(--ink); background:var(--tile); border:1px solid var(--line); border-radius:10px; box-shadow:none;
+}
+.zc-rs-panel .zc-cr-card { padding:12px; gap:9px; opacity:1; }
+.zc-rs-panel .zc-cr-card.ok { border-color:#60947f; background:linear-gradient(145deg,#27443f,#17262b); }
+.zc-rs-panel .zc-cr-card.owned { background:var(--well); opacity:.84; }
+.zc-rs-panel .zc-cr-card .zc-chipbtn { font-size:12px; min-height:32px; border-color:var(--line); }
+.zc-rs-panel .zc-cr-card .zc-cost { justify-content:flex-start; padding:7px 0; border-block:1px solid var(--line); }
+.zc-rs-panel :is(.zc-cr-ico,.zc-rs-dico), .zc-inspector .zc-ins-ico {
+  background:radial-gradient(ellipse at top,#3a504b,#15232a); box-shadow:inset 0 0 0 1px var(--line);
+}
+.zc-rs-panel :is(.zc-cr-name,.zc-tnode-name), .zc-command :is(.zc-bcard-name,.zc-job-name) {
+  font-weight:600; overflow-wrap:anywhere; line-height:1.25; text-shadow:none;
+}
+.zc-rs-panel .zc-cr-status.ok, .zc-rs-panel .zc-qt-goal.ok, .zc-rs-panel .zc-rs-effects li { color:var(--mint); }
+.zc-rs-panel :is(.zc-cr-tip,.zc-cr-desc,.zc-qt-goal,.zc-rv-line,.zc-qj-desc) { font-size:13px; line-height:1.45; color:var(--ink-2); }
+
+/* Research tree nodes are positioned by the game. Keep their fixed bounds. */
+.zc-rs-panel .zc-rs-view { min-height:0; background:radial-gradient(#83b6ac2e 1px,transparent 1px) 0 0/18px 18px,#0c171c; box-shadow:inset 0 0 0 1px var(--line); }
+.zc-rs-panel .zc-rs-tier, .zc-inspector .zc-ins-sub { font:600 11px/1.4 Inter,sans-serif; text-transform:uppercase; color:var(--gold); letter-spacing:1.4px; }
+.zc-rs-panel .zc-tnode { border:1px solid var(--line); background:var(--tile); box-shadow:0 3px 8px #0004; }
+.zc-rs-panel .zc-tnode-name { font-size:12px; }
+.zc-rs-panel .zc-tnode.s-locked { filter:none; color:#a0afaf; background:#16242a; }
+.zc-rs-panel .zc-tnode.s-available { border-color:#cdab6d; background:linear-gradient(135deg,#4c402b,#2c2a24); color:var(--gold-hi); }
+.zc-rs-panel .zc-tnode.s-active { border-color:#9ce6ff; background:#17333f; }
+.zc-rs-panel .zc-tnode.s-done { border-color:#60947f; background:#193a35; color:var(--mint); }
+.zc-rs-panel .zc-tnode.sel { outline:2px solid var(--gold-hi); outline-offset:2px; }
+.zc-rs-panel .zc-rs-links .ln:not(.open,.active,.done) { stroke:#37484e; }
+.zc-rs-panel .zc-rs-links .ln.done { stroke:#74ad96; }
+.zc-rs-panel .zc-rs-detail { background:#111e24; border-color:var(--edge); }
+.zc-rs-panel .zc-rs-detail .zc-rs-actions { background:linear-gradient(transparent,#111e24 24%); }
+.zc-rs-panel .zc-rs-desc, .zc-inspector .zc-ins-desc { font-style:normal; }
+
+/* Towns, trade, chronicles, workshop and quests. Keep per-faction border colours. */
+.zc-rs-panel .zc-rv-body { grid-template-columns:repeat(auto-fit,minmax(min(100%,318px),1fr)); align-items:start; }
+.zc-rs-panel .zc-rv-town { border-left-width:4px; padding:14px; overflow-wrap:anywhere; }
+.zc-rs-panel :is(.zc-rv-head,.zc-rv-trade) { flex-wrap:wrap; align-items:center; }
+.zc-rs-panel .zc-rv-trade > .zc-rv-btns { margin-top:0; }
+.zc-rs-panel .zc-rv-head { padding-bottom:9px; margin-bottom:9px; border-bottom:1px solid var(--line); }
+.zc-rs-panel .zc-rv-head b, .zc-rs-panel .zc-qj-agehead, .zc-command .zc-vgroup-head { font:700 21px/1.12 var(--f-body); }
+.zc-rs-panel .zc-rv-line + .zc-rv-line { margin-top:6px; }
+.zc-rs-panel .zc-rv-btns { margin-top:12px; }
+.zc-rs-panel .zc-chron-img { image-rendering:auto; margin-bottom:12px; }
+.zc-rs-panel .zc-ws-code { font:12px/1.5 monospace; border-color:var(--edge); }
+.zc-rs-panel .zc-qj-age { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr)); gap:10px; }
+.zc-rs-panel .zc-qj-agehead { grid-column:1/-1; margin:8px 0 0; padding-bottom:7px; border-color:var(--line); }
+.zc-rs-panel .zc-qj-q { margin:0; padding:14px; }
+.zc-rs-panel .zc-qj-q.active { background:linear-gradient(135deg,#3a3528,#21292a); border-color:#ccaa6e; box-shadow:none; }
+.zc-rs-panel .zc-qj-qhead { font-size:15px; margin-bottom:6px; }
+.zc-rs-panel .zc-qj-hint { margin:8px 0 0 20px; color:var(--gold-hi); }
+.zc-rs-panel .zc-qj-rw { font-size:12px; margin-top:10px; color:var(--gold); }
+
+/* Village management and selection. */
+.zc-command .zc-tabbar { max-width:calc(100% - var(--sl) - var(--sr)); overflow-x:auto; scrollbar-width:none; touch-action:pan-x; }
+.zc-command .zc-tab { padding-inline:7px; }
+.zc-command .zc-tab.danger { color:#ffae9b; }
+.zc-command .zc-bcard { background:radial-gradient(ellipse at top,#354845,#1d292d 86%); }
+.zc-command .zc-bcard.locked { color:#bcc7c8; background:linear-gradient(#273439,#152126); }
+.zc-command .zc-bcard:hover { border-color:var(--gold); box-shadow:0 5px 12px #0005; }
+.zc-command .zc-bcard-name { font-size:13px; }
+.zc-command .zc-people-sheet .zc-seg { min-width:0; background:var(--well); box-shadow:inset 0 0 0 1px var(--line); }
+.zc-command .zc-seg button.sel { color:var(--gold-hi); background:#55462d; box-shadow:none; }
+.zc-command .zc-people-sheet .zc-sheet-head { padding:8px 12px; gap:8px; }
+.zc-command .zc-people-sheet .zc-seg button { min-width:0; padding-inline:6px; font-size:12px; }
+.zc-command .zc-jobs-top { flex-wrap:wrap; }
+.zc-command .zc-job, .zc-inspector .zc-ins-job { gap:7px; padding:7px; }
+.zc-inspector .zc-ins-head { padding-bottom:10px; border-bottom:1px solid var(--line); }
+.zc-inspector .zc-ins-actions .zc-btn { max-width:100%; }
+.zc-inspector .zc-ins-task { color:var(--mint); background:#16302d; box-shadow:inset 0 0 0 1px #60947f66; }
+.zc-inspector .zc-ins-tags span { background:var(--well); color:var(--ink-2); }
+
+@media (max-width:880px), (max-height:560px) {
+  .zc-rs-panel .zc-rs-head, .zc-command .zc-sheet-head { padding:7px 11px; gap:7px; }
+  .zc-rs-panel .zc-rs-title, .zc-command .zc-sheet-title { font-size:21px; gap:7px; }
+  .zc-rs-panel :is(.zc-cr-grid,.zc-qj-body,.zc-rv-body) { padding:9px 10px 12px; gap:8px; }
+  .zc-rs-panel :is(.zc-cr-card,.zc-qj-q,.zc-rv-town) { padding:10px; gap:6px; }
+  .zc-command .zc-tab { padding-inline:3px; font-size:11px; }
+  .zc-command .zc-bcard-name { font-size:12px; }
+}
+@media (max-width:660px) and (min-height:500px), (max-width:500px) {
+  .zc-rs-panel .zc-rs-head { flex-wrap:wrap; }
+  .zc-rs-panel .zc-rs-title { flex:1; min-width:0; }
+  .zc-rs-panel .zc-rs-head > :is(.zc-cr-stations,.zc-cats,.zc-inv-hint) { order:1; flex-basis:100%; text-align:left; }
+  .zc-rs-panel .zc-rs-body { flex-direction:column; }
+  .zc-rs-panel .zc-rs-detail { width:auto; max-height:44%; }
+  .zc-rs-panel .zc-swap button { padding:5px; font-size:12px; }
+  .zc-command .zc-tabbar { justify-content:flex-start; }
+  .zc-command .zc-tabbar .zc-tab { min-width:68px; }
+  .zc-command .zc-tabbar .zc-tab[data-tab=research] { min-width:95px; }
+  .zc-command .zc-tabbar .zc-tab[data-tab=mechbook] { min-width:82px; }
+}

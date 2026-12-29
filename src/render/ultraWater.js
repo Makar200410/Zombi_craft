@@ -1,9 +1,7 @@
 // Extra shading for the Ultra water material. Work in world coordinates so the ripples
 // continue across both atlas tiles and chunk seams, without a reflection render pass.
 export const waterPars = /* glsl */`
-uniform sampler2D uCloudNoise;
 uniform vec3 uCloudColor;
-uniform vec4 uCloudDeck;
 
 vec2 waterRain(vec2 p, float t) {
   // One expanding ring per cell, faded before it reaches the edge of the cell.
@@ -60,8 +58,8 @@ export const waterLighting = /* glsl */`
     // A single soft slice plus a shadow tap replaces the sky's volume integration.
     vec2 slope = ray.xz * inversesqrt(ray.y * ray.y + .006);
     vec2 cloudUV = (p - uCloudDeck.xy + slope * (uCloudDeck.z - vPos.y)
-                  + mix(ray.xz, slope, .12) * 6.0) / 1024.0;
-    float density = texture2D(uCloudNoise, cloudUV).r + .29 * uCloudDeck.w;
+                  + mix(ray.xz, slope, .08) * 5.0) * (1.48 / 1024.0);
+    float density = texture2D(uCloudNoise, cloudUV).r + .263 * uCloudDeck.w;
     float cloud = smoothstep(.54, .64, density) * smoothstep(.035, .26, ray.y);
     vec2 sunOffset = uSunDir.xz * (1.0 - 2.0 * uNight) * (22.0 / 1024.0);
     float shadow = smoothstep(.46, .72, texture2D(uCloudNoise, cloudUV + sunOffset).r);

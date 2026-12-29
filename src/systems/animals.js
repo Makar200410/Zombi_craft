@@ -1,3 +1,4 @@
+import { coat } from '../art/hides.js';
 // Animals of the surface: chickens, sheep, cows and pigs graze in small herds on the meadows around the player.
 // They wander, put their heads down to graze, call now and then (recorded sounds, see audio/library.js), bolt when
 // hurt, and give the village food when the player hunts them. Nobody else bothers them: the dead and the rival towns
@@ -37,21 +38,6 @@ const WILD_CAP_DAY = 2, WILD_CAP_NIGHT = 5;
 const CAP = 10, NEAR = 30, FAR = 60, GONE = 100;
 
 // ---------------------------------------------------------------- the blocky body
-const TEX = {};
-function hideTex(kind, S) {
-  if (TEX[kind]) return TEX[kind];
-  const c = document.createElement('canvas'); c.width = c.height = 16;
-  const g = c.getContext('2d'), hex = (n) => '#' + n.toString(16).padStart(6, '0');
-  g.fillStyle = hex(S.color); g.fillRect(0, 0, 16, 16);
-  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  g.fillStyle = hex(S.spot);
-  if (S.spots) { for (let i = 0; i < 4; i++) { const x = rnd() * 12 | 0, y = rnd() * 12 | 0; g.fillRect(x, y, 3 + (rnd() * 3 | 0), 2 + (rnd() * 3 | 0)); } }
-  else for (let i = 0; i < 26; i++) g.fillRect(rnd() * 16 | 0, rnd() * 16 | 0, 1, 1);
-  const t = new THREE.CanvasTexture(c);
-  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
-  return (TEX[kind] = t);
-}
-
 export class AnimalModel {
   constructor(kind) {
     const S = SPECIES[kind], px = this.px = 1 / 16;
@@ -60,11 +46,11 @@ export class AnimalModel {
     this.root = new THREE.Group(); this.group.add(this.root);
     this.mats = [];
     const mat = (opts) => { const m = new THREE.MeshLambertMaterial(opts); m.userData.base = m.color.clone(); this.mats.push(m); return m; };
-    this.material = mat({ map: hideTex(kind, S) });
+    this.material = mat({ map: coat(kind, S.color, S.spots ? S.spot : null) });
     const flat = (c) => mat({ color: c });
     const box = (w, h, d, parent, x, y, z, m = this.material) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w * px, h * px, d * px), m);
-      mesh.position.set(x * px, y * px, z * px); mesh.castShadow = true; parent.add(mesh); return mesh;
+      mesh.position.set(x * px, y * px, z * px); mesh.castShadow = mesh.receiveShadow = true; parent.add(mesh); return mesh;
     };
     const [bw, bh, bd] = S.body, L = S.leg, [hw, hh, hd] = S.head;
     this.body = new THREE.Group(); this.body.position.y = (L + bh / 2) * px; this.root.add(this.body);
@@ -96,7 +82,7 @@ export class AnimalModel {
     if (S.ears) for (const s of [-1, 1]) box(kind === 'wolf' ? 2 : 3, kind === 'wolf' ? 3 : 2, 1, this.head, s * (hw / 2 - 1.5), 1 + hh / 2 + 1, hd / 2 - 1, flat(S.ears));
     if (S.tail) {
       const [tw, th, td] = S.tail;
-      this.tail = new THREE.Group(); this.tail.position.set(0, bh / 2 - 1 * px, -bd / 2 * px); this.body.add(this.tail);
+      this.tail = new THREE.Group(); this.tail.position.set(0, (bh / 2 - 1) * px, -bd / 2 * px); this.body.add(this.tail);
       box(tw, th, td, this.tail, 0, 0, -td / 2);
       this.tail.rotation.x = kind === 'wolf' ? -0.5 : 0;
     }
@@ -128,7 +114,7 @@ export class AnimalModel {
   }
   dispose() {
     this.group.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
-    for (const m of this.mats) if (m !== this.material || !m.map) m.dispose();
+    for (const m of this.mats) m.dispose();
   }
 }
 

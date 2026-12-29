@@ -15,6 +15,9 @@ export class TerrainGen4 extends TerrainGen {
   constructor(world) {
     super(world);
     this.sites = this._pickSites();
+    const bearing = (mulberry32(this.seed ^ 0x5192)() - .5) * 1.2;
+    this.cos = Math.cos(bearing);
+    this.sin = Math.sin(bearing);
   }
 
   /** Rival village sites: one per direction, 320–840 blocks out, on dry and fairly even land. */
@@ -64,11 +67,57 @@ export class TerrainGen4 extends TerrainGen {
     else if (c.h > this.sea + 1 && c.b === 3) c.b = 0;
   }
 
+  // Format 7. A river follows the floor of a glacial trough. Its two flanks
+  // rise into broken ridgelines, then give way to longer, seed-dependent chains.
+  // All fields are sampled in world space, including beyond the loaded chunks.
+  _highlands(c, x, z) {
+    if (c.dist <= 74 || c.b === 4) return;
+    const dx = x - this.cx, dz = z - this.cz;
+    const along = dx * this.cos + dz * this.sin, across = dz * this.cos - dx * this.sin;
+    const drift = this.n3.noise2(x / 207, z / 207);
+    const fold = this.n4.noise2(x / 79, z / 79);
+    const warp = across + drift * 32 + fold * 6;
+    const local = 1 - smoothstep(220, 510, c.dist);
+    const chain = this.n5.noise2(along / 390 + 23, warp / 265);
+    const crest = 1 - Math.abs(this.n.noise2(along / 111 + fold * .12, warp / 146));
+    const spur = 1 - Math.abs(this.n2.noise2(along / 45, warp / 83 + 17));
+    const gully = Math.abs(this.n4.noise2(along / 17 + 5, warp / 35));
+    const rock = 30 + crest * (16 + 22 * crest) + 20 * spur - 8 * gully + 4 * fold;
+
+    const wall = Math.max(0, 1 - Math.abs(warp + 192) / 93);
+    const saddle = smoothstep(-.62, .46, this.n2.noise2(along / 164, warp / 403));
+    const foothill = Math.max(0, 1 - Math.abs(warp - 159) / 112);
+    const near = Math.max(wall * (.69 + .54 * saddle), foothill * (.29 + .53 * saddle));
+    const distant = smoothstep(.07, .71, chain) * (.85 + .28 * crest);
+    const mass = near * local + distant * (1 - local);
+    let altitude = c.h - this.sea + mass * rock;
+
+    // Carve only downwards. A variable-width gravel shore and a broad floodplain
+    // keep the water connected without producing a trench on the surrounding land.
+    const river = Math.abs(across + 100 + 15 * drift + 6 * fold + 1.5 * this.n.noise2(x/27, z/27));
+    const width = 7 + 3 * this.n2.noise2(x/91, z/91);
+    const bed = -6 + 8 * smoothstep(0, width + 5, river);
+    const cut = (1 - smoothstep(width + 4, width + 25, river)) * local;
+    altitude -= Math.max(0, altitude - bed) * cut;
+    const blend = smoothstep(74, 96, c.dist);
+    c.h = Math.min(this.world.height - 8, Math.round(c.h + (this.sea + altitude - c.h) * blend));
+    if (c.h > this.sea + 13 || (mass * blend > .12 && c.h > this.sea + 6)) c.b = 2;
+    else if (cut * blend > .15 && c.h <= this.sea + 1) c.b = 3;
+    else if (c.h > this.sea + 1 && c.b === 3) c.b = 0;
+  }
+
   surfaceTop(x, z, h, b) {
     if (this.world.format < 5 || b !== 2) return super.surfaceTop(x, z, h, b);
     const altitude = h - this.sea;
     if (altitude <= 21) return B.GRASS;
     const streak = this.n2.noise2(x / 8, z / 16) + .48 * this.n4.noise2(x / 4, z / 4);
+    if (this.world.format >= 7) {
+      // Long tongues of snow in the gullies, wind-scoured rock on the crests.
+      const drift = this.n5.noise2(x / 35, z / 48);
+      if (altitude > 48 + drift * 11 + streak * 8) return B.SNOW;
+      if (altitude > 26 + streak * 5) return B.STONE;
+      return altitude > 24 + 3 * drift ? B.GRAVEL : B.GRASS;
+    }
     if (altitude > 37 + 10 * streak) return B.SNOW;
     return altitude < 26 + 4 * streak ? B.GRASS : B.STONE;
   }
@@ -80,7 +129,8 @@ export class TerrainGen4 extends TerrainGen {
 
   column(x, z) {
     const c = super.column(x, z);
-    if (this.world.format >= 5) this._alpine(c, x, z);
+    if (this.world.format >= 7) this._highlands(c, x, z);
+    else if (this.world.format >= 5) this._alpine(c, x, z);
     for (const s of this.sites) {
       const dx = x - s.x, dz = z - s.z;
       if (dx > SITE_BLEND || dx < -SITE_BLEND || dz > SITE_BLEND || dz < -SITE_BLEND) continue;

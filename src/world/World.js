@@ -14,7 +14,8 @@ export { SEA_LEVEL };
  * 3 = a Terraria-deep underground (~320 blocks of caves, caverns and the underworld),
  * 4 = the same, 16× wider (the world is generated and freed chunk by chunk around the player),
  * 5 = alpine ridges and spreading oak crowns,
- * 6 = wild landmarks, walk-in caves and mixed northern forests.
+ * 6 = wild landmarks, walk-in caves and mixed northern forests,
+ * 7 = high mountain chains and glacial valleys with rivers.
  */
 export const WORLD_FORMATS = {
   1: { size: 1216, height: 64, sea: SEA_LEVEL },
@@ -23,8 +24,9 @@ export const WORLD_FORMATS = {
   4: { size: 16384, height: 384, sea: 320 },      // a Minecraft-scale world (16 × 16 km) with rival villages
   5: { size: 16384, height: 384, sea: 320 },      // alpine ridges, old seeds keep their original elevations
   6: { size: 16384, height: 384, sea: 320 },
+  7: { size: 16384, height: 448, sea: 320 },
 };
-export const WORLD_FORMAT = 6;
+export const WORLD_FORMAT = 7;
 
 const LIGHT_BLOCKING = new Uint8Array(256);
 const EMIT = new Uint8Array(256);
@@ -62,7 +64,7 @@ export class World {
     this.generated = new Uint8Array(N);                    // chunks whose terrain exists
     this.loaded = new Set();                               // chunk keys (cz * chunksX + cx) of generated chunks
     this.decorators = [];                                  // (cx, cz) => void, run on every newly generated chunk
-    this.pending = new Map();                              // chunk key -> [[idx, id]] saved edits waiting for their chunk
+    this.pending = new Map();                              // chunk key -> Map<cell index, latest block> until generation
     this.gen = null;
     this.damage = new Map();                               // idx -> {dmg, t}
     this.spawners = new Map();                             // idx -> {x, y, z, type, boss, key, cap} dungeon spawner cages
@@ -257,10 +259,10 @@ export class World {
     // the chunk's saved edits wait for it again
     const ch = this.changes;
     if (ch && ch.size) {
-      const S = this.size, list = [];
+      const S = this.size, list = new Map();
       const x0 = cx * CHUNK, z0 = cz * CHUNK;
-      for (const [i, id] of ch) { const x = i % S, z = ((i - x) / S) % S; if (x >= x0 && x < x0 + CHUNK && z >= z0 && z < z0 + CHUNK) list.push([i, id]); }
-      if (list.length) this.pending.set(key, list); else this.pending.delete(key);
+      for (const [i, id] of ch) { const x = i % S, z = ((i - x) / S) % S; if (x >= x0 && x < x0 + CHUNK && z >= z0 && z < z0 + CHUNK) list.set(i, id); }
+      if (list.size) this.pending.set(key, list); else this.pending.delete(key);
     }
     for (let sy = 0; sy < this.sections; sy++) this.dirty.delete(key + ',' + sy);
     // the chunk's spawners and chest tags come back with its generation
@@ -323,11 +325,27 @@ export class World {
       if (i < 0 || i >= this.size * this.size * this.height) continue;
       const x = i % this.size, z = Math.floor(i / this.size) % this.size;
       if (this.isGenerated(x, z)) this.setIdx(i, id);
-      else {
-        const key = Math.floor(x / CHUNK) + ',' + Math.floor(z / CHUNK);
-        let list = this.pending.get(key); if (!list) this.pending.set(key, list = []);
-        list.push([i, id]);
-      }
+      else this._deferBlock(x, z, i, id);
+    }
+  }
+
+  _deferBlock(x, z, i, id) {
+    const key = (x >> 4) + ',' + (z >> 4);
+    let edits = this.pending.get(key);
+    if (!edits) this.pending.set(key, edits = new Map());
+    edits.set(i, id);
+  }
+
+  /** Live updates can arrive before the initial terrain, even for a destroyed block (air).
+   * Replay after generation and decoration instead of writing into an empty column. */
+  applyRemoteBlock(x, y, z, id) {
+    if (![x, y, z, id].every(Number.isInteger) || !this.inBounds(x, y, z) || !BLOCKS[id]) return;
+    const i = this.index(x, y, z);
+    this.changes?.set(i, id);
+    if (this.isGenerated(x, z)) {
+      this.setBlock(x, y, z, id, { fromNet: true });
+    } else {
+      this._deferBlock(x, z, i, id);
     }
   }
 

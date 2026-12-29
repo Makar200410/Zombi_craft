@@ -3,8 +3,8 @@ export const QUALITY = {
   low:    { label: 'Низкое',  chunks: 4,  shadow: 0,    bloom: false },
   medium: { label: 'Среднее', chunks: 6,  shadow: 1024, bloom: false },
   high:   { label: 'Высокое', chunks: 8,  shadow: 2048, bloom: true },
-  ultra:  { detailRadius: 80, label: 'Ультра', chunks: 16, shadow: 4096, bloom: true },
-  ultraHigh: { detailRadius: 128, label: 'Ультравысокое', chunks: 20, shadow: 4096, bloom: true },
+  ultra:  { detailRadius: 80, bevelRadius: 48, label: 'Ультра', chunks: 16, shadow: 4096, bloom: true },
+  ultraHigh: { detailRadius: 128, bevelRadius: 72, label: 'Ультравысокое', chunks: 20, shadow: 4096, bloom: true },
 };
 export const QUALITY_LEVELS = Object.keys(QUALITY);
 export const MIN_CHUNKS = 4;

@@ -3,12 +3,45 @@ import { QUALITY, MIN_CHUNKS, MAX_CHUNKS } from '../render/quality.js';
 import { browserInvite } from './browserInvite.js';
 // Full-screen menus: main menu, new game, settings, how-to-play, pause, death, game over, confirm, loading.
 import { h, img, glyph, glyphImg, resourceIcon, itemIcon, clear } from './dom.js';
+import { mark } from './fieldIcons.js';
 import { CREDITS } from '../audio/library.js';
 import { AGES } from '../systems/ages.js';
 import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
 import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
 import { browserInvitation, browserInvitationRelation, browserInvitationRole } from '../net/browserPeer.js';
+
+// Menu symbols use the same line weight and viewbox as the field controls.
+const symbols = {
+  play: 'M6 4l14 8-14 8Z',
+  world: 'M2 19 11 4l5 8 2-3 5 10ZM8 9l3 2 2-2M7 17h8m-4-4v8',
+  friends: 'M12 20v-2a5 5 0 0 0-10 0v2M7 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M15 4a3.5 3.5 0 0 1 0 7m1 2a5 5 0 0 1 6 5v2',
+  hammer: 'M13 3h5l4 4-4 4-2-2L5 21l-3-3L14 7l-2-2-5 1Z',
+  book: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+  home: 'M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9',
+  gear: 'M3 7h4m4 0h10M3 17h10m4 0h4M9 4v6m6 4v6',
+  save: 'M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-7h9v7',
+  gift: 'M2 8h20v5H2zM4 13v8h16v-8M12 21V8c-2-9-12-5-5 0m5 0c2-9 12-5 5 0',
+  gallery: 'M3 4h18v16H3zM3 16l6-6 5 5 3-3 4 4M16 8h.01',
+  sound: 'M3 9h4l5-5v16l-5-5H3zM16 9q3 3 0 6M19 5q6 7 0 14',
+  display: 'M2 4h20v13H2zM12 17v4m-5 0h10',
+  compass: 'M12 1l2 8 8 3-8 2-2 9-2-9-8-2 8-3ZM8 4a9 9 0 0 0-4 4m12-4a9 9 0 0 1 4 4M4 16a9 9 0 0 0 4 4m8 0a9 9 0 0 0 4-4',
+};
+function symbol(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'zc-mark');
+  path.setAttribute('d', symbols[name]);
+  svg.append(path);
+  return svg;
+}
+function wordmark() {
+  return h('div.zc-logo',
+    h('div.zc-logo-title', h('span.l1', 'ZOMBI'), h('span.l2', 'CRAFT')),
+    h('div.zc-logo-sub', h('i'), 'Осада нежити', h('i')));
+}
 
 const agoText = (t) => { const m = Math.round((Date.now() - (t || 0)) / 60000); if (m < 1) return 'только что'; if (m < 60) return m + ' мин назад'; const hh = Math.round(m / 60); if (hh < 24) return hh + ' ч назад'; const d = Math.round(hh / 24); return d + ' дн назад'; };
 
@@ -46,7 +79,7 @@ export class Menus {
   btn(label, onClick, cls = '', icon = null, sub = null) {
     return h('button.zc-btn.ui-i' + (cls ? '.' + cls.split(' ').join('.') : ''), {
       onclick: (e) => { e.stopPropagation(); this.click(); onClick(e); },
-    }, icon ? img(icon, 'zc-ico zc-btn-ico') : null, h('span.zc-btn-lbl', label, sub ? h('small', sub) : null));
+    }, icon instanceof Node ? icon : icon ? img(icon, 'zc-ico zc-btn-ico') : label === 'Назад' ? mark('back') : null, h('span.zc-btn-lbl', label, sub ? h('small', sub) : null));
   }
 
   _screen(cls) {
@@ -68,15 +101,9 @@ export class Menus {
   showMain(page = 'home') {
     this.current = 'main';
     const s = this._screen('zc-mainmenu');
-    const logo = h('div.zc-logo',
-      h('div.zc-logo-row',
-        h('img.zc-logo-crest.ui-i', { src: getGameIconDataUrl(), alt: 'Zombi Craft', title: 'Открыть витрину RuStore и иконку', onclick: () => this.ui.rustore?.toggle(true) }),
-        h('div.zc-logo-title', h('span.l1', 'ZOMBI'), h('span.l2', 'CRAFT'))
-      ),
-      h('div.zc-logo-sub', h('i'), 'Осада нежити', h('i')));
     this.card = h('div.zc-mm-card.zc-panel.ornate');
-    s.append(h('div.zc-mm-vignette'), h('div.zc-mm-inner', logo, this.card),
-      h('div.zc-mm-footer', 'Строй • Исследуй • Выживай', h('span', ' · v0.1')));
+    s.append(h('div.zc-mm-vignette'), h('div.zc-mm-inner', wordmark(), this.card),
+      h('div.zc-mm-footer', 'Строй · Исследуй · Выживай', h('span', 'v0.1')));
     this.page(page);
   }
   page(p) {
@@ -84,7 +111,7 @@ export class Menus {
     this.pendingPeer = null;
     const c = this.card; if (!c) return;
     clear(c);
-    c.dataset.page = p;
+    c.dataset.page = p; c.scrollTop = 0;
     this.root.firstChild?.classList.toggle('subpage', p !== 'home');
     c.classList.remove('page-in'); void c.offsetWidth; c.classList.add('page-in');
     if (p === 'home') this._home(c);
@@ -101,18 +128,18 @@ export class Menus {
     const save = this.game.save;
     const last = save?.lastWorld?.();
     const n = save?.worlds?.().length || 0;
-    const list = h('div.zc-mm-buttons');
-    if (last) list.append(this.btn('Продолжить', () => this.ui.continueGame(last.id), 'primary big', glyph('play'), `«${last.name}» · день ${last.day}`));
-    if (n) list.append(this.btn('Мои миры', () => this.page('worlds'), 'big', glyph('home'), `${n} ${n === 1 ? 'мир' : n < 5 ? 'мира' : 'миров'}`));
+    const list = h('nav.zc-mm-buttons', { 'aria-label': 'Главное меню' });
+    if (last) list.append(this.btn('Продолжить', () => this.ui.continueGame(last.id), 'primary big', symbol('play'), `«${last.name}» · день ${last.day}`));
+    if (n) list.append(this.btn('Мои миры', () => this.page('worlds'), '', symbol('home'), `${n} ${n === 1 ? 'мир' : n < 5 ? 'мира' : 'миров'}`));
     list.append(
-      this.btn('Новый мир', () => this.page('new'), last ? 'big' : 'primary big', glyph('sword')),
-      this.btn('Сетевая игра', () => this.page('net'), '', glyph('flag'), 'по локальной сети'),
-      this.btn('Мастерская', () => this.page('workshop'), '', glyph('hammer'), 'чертежи и миры друзей'),
-      this.btn('Витрина RuStore', () => this.ui.rustore?.toggle(true), '', glyph('star'), 'иконка и 5 HD-скриншотов'),
-      this.btn('Настройки', () => this.page('settings'), '', glyph('gear')),
-      this.btn('Как играть', () => this.page('help'), '', glyph('book')),
+      this.btn('Новый мир', () => this.page('new'), last ? '' : 'primary big', symbol('world')),
+      this.btn('Сетевая игра', () => this.page('net'), '', symbol('friends')),
+      this.btn('Мастерская', () => this.page('workshop'), '', symbol('hammer')),
+      this.btn('Настройки', () => this.page('settings'), '', symbol('gear')),
+      this.btn('Как играть', () => this.page('help'), '', symbol('book')),
     );
-    c.append(list);
+    const crest = h('img.zc-logo-crest', { src: getGameIconDataUrl(), alt: '', title: 'Открыть витрину RuStore и иконку' });
+    c.append(list, this.btn('Витрина RuStore', () => this.ui.rustore?.toggle(true), 'small ghost zc-store-link', crest));
   }
   /** Saved worlds, like Minecraft: play, rename or delete any of them. */
   _worlds(c) {
@@ -255,7 +282,7 @@ export class Menus {
         h('div.zc-row.end', this.btn('Другой способ подключения', dismissInvitation, 'ghost')));
       return;
     }
-    c.append(
+    c.append(...[
       h('p.zc-note', 'Подключите устройства к одной сети Wi-Fi или точке доступа. В браузере обменяйтесь кодами ниже. Для игры через LAN-сервер используйте адрес мира.'),
       (hostBridge()?.startLan || window.RTCPeerConnection) ? this.btn('Открыть свой мир', () => this.page('net-host'), 'big', glyph('flag')) : null,
       findWorlds ? this.btn('Найти миры по Wi-Fi', scan, '', glyph('flag')) : null,
@@ -265,7 +292,7 @@ export class Menus {
       h('div.zc-field', h('span.zc-field-lbl', 'За кого играть'), roleRow, roleHint),
       err,
       h('div.zc-row.end', this.btn('Назад', () => this.page('home'), 'ghost'), this.btn('Подключиться', () => go(), 'primary', glyph('play'))),
-      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go, invitation) : null);
+      !hostBridge()?.startLan && window.RTCPeerConnection ? browserInvite(this, null, go, invitation) : null].filter(Boolean));
     for (const input of [addrIn, nameIn]) input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') { event.preventDefault(); go(); }
     });
@@ -323,17 +350,16 @@ export class Menus {
 
   _settings(c, back) {
     const g = this.game, ui = this.ui;
-    c.append(h('h2.zc-h', 'Настройки'));
+    c.append(h('header.zc-mm-head', h('h2.zc-h', 'Настройки'), this.btn('Назад', back, 'ghost small')));
     // quality
     const q = h('div.zc-seg.zc-quality');
     const note = h('div.zc-note');
-    let distance;
     const renderQ = () => {
-      if (distance) updateDistance();
+      updateDistance();
       note.textContent = g.quality === 'ultraHigh'
-        ? 'Для мощных ПК. Горизонт до 8 192 блоков, детальные кроны до 128 блоков и сглаживание в повышенном разрешении.'
+        ? 'Для мощных ПК. Скруглённые рёбра блоков, детальные кроны до 128 блоков, сглаживание и горизонт до 8 192 блоков.'
         : g.quality === 'ultra'
-          ? 'Горизонт до 6 144 блоков в ясную погоду. Рельефные текстуры, отражения воды и объёмные лучи света.'
+          ? 'Горизонт до 6 144 блоков в ясную погоду. Скруглённые рёбра блоков, рельефные текстуры, отражения воды и объёмный свет.'
           : 'Ползунок меняет радиус полной загрузки блоков. Авто подбирает его по качеству графики.';
       for (const b of q.children) {
         const selected = b.dataset.q === g.quality;
@@ -342,7 +368,6 @@ export class Menus {
       }
     };
     for (const [id, { label }] of Object.entries(QUALITY)) q.append(h('button.ui-i', { 'data-q': id, onclick: () => { this.click(); ui.setQuality(id); renderQ(); } }, label));
-    renderQ();
     const slider = (label, value, min, max, step, onInput, fmt = (v) => Math.round(v * 100) + '%') => {
       const out = h('span.zc-slider-val', fmt(value));
       const inp = h('input.zc-range', { type: 'range', min, max, step, value, oninput: (e) => { const v = parseFloat(e.target.value); out.textContent = fmt(v); onInput(v); } });
@@ -351,7 +376,7 @@ export class Menus {
       return h('label.zc-slider', h('span.zc-slider-lbl', label), inp, out);
     };
     const rangeLabel = n => n + (n === 4 ? ' чанка' : ' чанков') + ' · ' + (n * CHUNK) + ' блоков';
-    distance = slider('Ближние чанки', g.renderer.chunks, MIN_CHUNKS, MAX_CHUNKS, 1, n => {
+    const distance = slider('Дальность прорисовки', g.renderer.chunks, MIN_CHUNKS, MAX_CHUNKS, 1, n => {
       ui.settings.viewChunks = n;
       ui.saveSettings();
       updateDistance();
@@ -370,7 +395,7 @@ export class Menus {
       distance.querySelector('.zc-slider-val').textContent = rangeLabel(n);
       auto.setAttribute('aria-pressed', String(!ui.settings.viewChunks));
     };
-    updateDistance();
+    renderQ();
     const vol = g.audio?.volumes || { master: 1, music: 0.6, sfx: 1 };
     const capSeg = h('div.zc-seg');
     const renderCap = () => { for (const b of capSeg.children) b.classList.toggle('sel', +b.dataset.c === (ui.settings.fpsCap || 0)); };
@@ -388,22 +413,32 @@ export class Menus {
         ui.saveSettings();
       },
     }, h('i'));
-    const fpsT = h('button.zc-toggle.ui-i' + (ui.settings.showFps ? '.on' : ''), { onclick: (e) => { this.click(); ui.settings.showFps = !ui.settings.showFps; e.currentTarget.classList.toggle('on', ui.settings.showFps); ui.saveSettings(); } }, h('i'));
-    c.append(
-      h('div.zc-field-lbl', 'Качество графики'), q,
-      note,
-      h('div.zc-view-range', distance, auto),
-      h('div.zc-slider', h('span.zc-slider-lbl', 'Авторазрешение'), adaptive),
-      slider('Насыщенность', ui.settings.saturation, .8, 2.4, .05, v => { ui.settings.saturation = v; ui.saveSettings(); }),
-      slider('Чувствительность', ui.settings.sensitivity, 0.2, 3, 0.05, (v) => { ui.settings.sensitivity = v; ui.saveSettings(); }, (v) => v.toFixed(2) + '×'),
-      slider('Общая громкость', vol.master, 0, 1, 0.01, (v) => g.audio?.setMasterVolume?.(v)),
-      slider('Музыка', vol.music, 0, 1, 0.01, (v) => g.audio?.setMusicVolume?.(v)),
-      slider('Эффекты', vol.sfx, 0, 1, 0.01, (v) => { g.audio?.setSfxVolume?.(v); }),
-      h('div.zc-slider', h('span.zc-slider-lbl', 'Показывать FPS'), fpsT),
-      h('div.zc-field-lbl', 'Ограничение кадров'), capSeg,
-      h('div.zc-note', '30 кадров — меньше нагрев и расход батареи на телефоне.'),
-      h('div.zc-row.end', this.btn('Назад', back, 'ghost')),
-    );
+    const fpsT = h('button.zc-toggle.ui-i' + (ui.settings.showFps ? '.on' : ''), {
+      'aria-label': 'Показывать FPS', 'aria-pressed': String(!!ui.settings.showFps),
+      onclick: () => {
+        this.click();
+        const on = ui.settings.showFps = !ui.settings.showFps;
+        fpsT.classList.toggle('on', on); fpsT.setAttribute('aria-pressed', String(on));
+        ui.saveSettings();
+      },
+    }, h('i'));
+    const group = (icon, title, ...items) => h('section.zc-options', h('h3', symbol(icon), title), ...items);
+    c.append(h('div.zc-options-grid',
+      group('display', 'Качество графики', q, note,
+        h('div.zc-view-range', distance, auto),
+        h('div.zc-slider', h('span.zc-slider-lbl', 'Авторазрешение'), adaptive),
+        slider('Насыщенность', ui.settings.saturation, .8, 2.4, .05, v => { ui.settings.saturation = v; ui.saveSettings(); })),
+      h('div',
+        group('gear', 'Управление',
+          slider('Чувствительность', ui.settings.sensitivity, 0.2, 3, 0.05, v => { ui.settings.sensitivity = v; ui.saveSettings(); }, v => v.toFixed(2) + '×')),
+        group('sound', 'Звук',
+          slider('Общая громкость', vol.master, 0, 1, 0.01, v => g.audio?.setMasterVolume?.(v)),
+          slider('Музыка', vol.music, 0, 1, 0.01, v => g.audio?.setMusicVolume?.(v)),
+          slider('Эффекты', vol.sfx, 0, 1, 0.01, v => g.audio?.setSfxVolume?.(v)))),
+      group('compass', 'Ограничение кадров', capSeg,
+        h('div.zc-slider', h('span.zc-slider-lbl', 'Показывать FPS'), fpsT),
+        h('div.zc-note', 'При 30 кадрах в секунду телефон меньше греется и дольше держит заряд.')),
+    ));
   }
 
   _help(c, back) {
@@ -460,7 +495,7 @@ export class Menus {
     this._pausePage('home');
   }
   _pausePage(p) {
-    const c = this.card; clear(c);
+    const c = this.card; clear(c); c.dataset.page = p; c.scrollTop = 0;
     c.classList.remove('page-in'); void c.offsetWidth; c.classList.add('page-in');
     if (p === 'settings') return this._settings(c, () => this._pausePage('home'));
     if (p === 'help') return this._help(c, () => this._pausePage('home'));
@@ -469,15 +504,15 @@ export class Menus {
       h('div.zc-pause-stats', h('span', img(glyph('sun')), 'День ', h('b', st.day)), h('span', img(glyph('skull')), 'Убито ', h('b', st.stats.kills || 0)),
         h('span', img(glyph('flag')), 'Волн ', h('b', st.stats.wavesSurvived || 0))),
       h('div.zc-mm-buttons',
-        this.btn('Продолжить', () => this.ui.resume(), 'primary big', glyph('play')),
-        this.btn('🎁 Бонус за видео', () => this.ui.vkAds?.claimSupplyDropBonus(), 'big', glyph('star'), '+Золото, +Кристаллы, +Ресурсы и HP'),
-        this.game.net?.isClient ? null : this.btn('Сохранить игру', () => { if (this.game.save?.save?.({ toast: true })) this._pausePage('home'); }, '', glyph('book')),
+        this.btn('Продолжить', () => this.ui.resume(), 'primary big', symbol('play')),
+        this.game.net?.isClient ? null : this.btn('Сохранить игру', () => { if (this.game.save?.save?.({ toast: true })) this._pausePage('home'); }, '', symbol('save')),
         this._netButton(),
-        this.btn('Витрина RuStore', () => this.ui.rustore?.toggle(true), '', glyph('star'), 'иконка и 5 HD-скриншотов'),
-        this.btn('Настройки', () => this._pausePage('settings'), '', glyph('gear')),
-        this.btn('Как играть', () => this._pausePage('help'), '', glyph('flag')),
-        this.btn('Пройти обучение заново', () => { this.ui.resume(); this.ui.tutorial?.restart(); }, 'ghost', glyph('book')),
-        this.btn('Главное меню', () => this.ui.confirm('Выйти в меню?', 'Прогресс будет сохранён.', 'Выйти', () => this.ui.quitToMenu()), 'ghost', glyph('home')),
+        this.btn('Настройки', () => this._pausePage('settings'), '', symbol('gear')),
+        this.btn('Как играть', () => this._pausePage('help'), '', symbol('book')),
+        this.btn('Бонус за видео', () => this.ui.vkAds?.claimSupplyDropBonus(), '', symbol('gift'), 'Золото, кристаллы, ресурсы и HP'),
+        this.btn('Витрина RuStore', () => this.ui.rustore?.toggle(true), '', symbol('gallery'), 'Иконка и 5 HD-скриншотов'),
+        this.btn('Пройти обучение заново', () => { this.ui.resume(); this.ui.tutorial?.restart(); }, 'ghost', symbol('compass')),
+        this.btn('Главное меню', () => this.ui.confirm('Выйти в меню?', 'Прогресс будет сохранён.', 'Выйти', () => this.ui.quitToMenu()), 'ghost', symbol('home')),
       ));
   }
 
@@ -503,7 +538,7 @@ export class Menus {
           : null,
         this.btn('Закрыть сеть', () => { net.stop(); this.game.setPaused(true); this._pausePage('home'); }, 'ghost small', glyph('close')));
     }
-    return this.btn('Открыть мир для сети', () => this._openForFriends(), '', glyph('flag'), 'игра с друзьями по Wi-Fi');
+    return this.btn('Открыть мир для сети', () => this._openForFriends(), '', symbol('friends'));
   }
 
   // =============================================================== death
@@ -513,12 +548,12 @@ export class Menus {
     this._deathT = this.game.player?.respawnTimer ?? this.game.player?.respawnIn ?? 5;
     this.deathCount = h('b', Math.ceil(this._deathT));
     s.append(h('div.zc-death-inner',
-      h('div.zc-death-title', 'ВЫ ПОГИБЛИ'),
+      symbol('compass'), h('div.zc-death-title', 'Вы погибли'),
       h('div.zc-death-sub', src ? 'Вас одолела нежить' : 'Деревня ждёт своего героя'),
       h('div.zc-death-timer', 'Автовозрождение у ратуши через ', this.deathCount, ' сек'),
-      h('div', { style: 'margin-top:20px;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;pointer-events:auto;' },
+      h('div.zc-mm-buttons',
         this.btn(this.ui.vkAds?.browserReward ? 'Воскреснуть на месте · видео 12 с' : 'Воскреснуть на месте + 100 золота (Видео)', () => this.ui.vkAds?.claimInstantRevive({ atVillage: false }), 'primary big', glyph('bolt'), '+100 золота и 40 кристаллов за полный просмотр'),
-        this.btn('🏰 Воскреснуть у деревни (в ратуше)', () => this.ui.vkAds?.respawnAtVillageFree(), 'big', glyph('home'))
+        this.btn('Воскреснуть у ратуши', () => this.ui.vkAds?.respawnAtVillageFree(), 'big', symbol('home'))
       )));
   }
   updateDeath(dt) {
@@ -539,7 +574,7 @@ export class Menus {
     const st = this.game.state, s = this._screen('zc-gameover');
     const stat = (icon, label, v) => h('div.zc-stat', img(icon), h('span', label), h('b', String(v ?? 0)));
     const card = h('div.zc-mm-card.zc-panel.ornate.over-card',
-      h('div.zc-over-title', 'ДЕРЕВНЯ ПАЛА'),
+      h('div.zc-over-title', 'Деревня пала'),
       h('div.zc-over-reason', reason || 'Ратуша разрушена ордами нежити.'),
       h('div.zc-stats',
         stat(glyph('sun'), 'Дней прожито', st.day),
@@ -549,7 +584,7 @@ export class Menus {
         stat(glyph('hammer'), 'Поставлено блоков', st.stats.blocksPlaced),
         stat(resourceIcon('population'), 'Погибло жителей', st.stats.villagersLost)),
       h('div', { style: 'margin:14px 0 8px;display:flex;justify-content:center;' },
-        this.btn('⚡ Восстановить ратушу и деревню (Видео)', () => this.ui.vkAds?.claimVillageRevive(), 'primary big', glyph('bolt'), '+150 золота и полное HP ратуши')
+        this.btn('Восстановить ратушу и деревню (Видео)', () => this.ui.vkAds?.claimVillageRevive(), 'primary big', glyph('bolt'), '+150 золота и полное HP ратуши')
       ),
       h('div.zc-row.center',
         this.btn('Новая игра', () => { this.showMain('new'); }, 'big', glyph('sword')),
@@ -563,7 +598,7 @@ export class Menus {
     const stat = (icon, label, v) => h('div.zc-stat', img(icon), h('span', label), h('b', String(v ?? 0)));
     const ng = (st.ngPlus | 0) + 1;
     const card = h('div.zc-mm-card.zc-panel.ornate.over-card.win',
-      h('div.zc-over-title', 'СИНГУЛЯРНОСТЬ ДОСТИГНУТА'),
+      h('div.zc-over-title', 'Сингулярность достигнута'),
       h('div.zc-over-reason', 'От каменного топора до разума, вышедшего за пределы плоти. Нано-чума отбита — будущее принадлежит вашей цивилизации.'),
       h('div.zc-stats',
         stat(glyph('sun'), 'Дней прожито', st.day),
@@ -584,10 +619,14 @@ export class Menus {
     this.current = 'loading';
     const s = this._screen('zc-loading');
     this.loadBar = h('div.zc-load-fill');
-    this.loadLbl = h('div.zc-load-lbl', text);
-    s.append(h('div.zc-load-inner', h('div.zc-logo.small', h('div.zc-logo-title', h('span.l1', 'ZOMBI'), h('span.l2', 'CRAFT'))),
-      h('div.zc-load-track', this.loadBar), this.loadLbl));
-    return (p, t) => { this.loadBar.style.width = Math.round(p * 100) + '%'; if (t) this.loadLbl.textContent = t; };
+    this.loadLbl = h('div.zc-load-lbl', { role: 'status' }, text);
+    const value = h('span', '0%');
+    s.append(h('div.zc-load-inner', wordmark(), h('div.zc-load-track', this.loadBar),
+      h('div.zc-load-caption', this.loadLbl, value)));
+    return (p, t) => {
+      value.textContent = this.loadBar.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%';
+      if (t) this.loadLbl.textContent = t;
+    };
   }
 }
 
@@ -596,7 +635,7 @@ export function confirmDialog(ui, title, text, okLabel, onOk, cancelLabel = 'О�
   const layer = ui.dialogLayer;
   const close = () => { d.classList.remove('in'); setTimeout(() => d.remove(), 220); ui.game.audio?.play?.('ui_close'); };
   const d = h('div.zc-dialog-back.ui-i', { onclick: (e) => { if (e.target === d) close(); } },
-    h('div.zc-dialog.zc-panel.ornate',
+    h('div.zc-dialog.zc-panel.ornate', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('h3.zc-h', title), text ? h('p', text) : null,
       h('div.zc-row.end',
         h('button.zc-btn.ghost.ui-i', { onclick: () => { ui.game.audio?.play?.('ui_click'); close(); } }, h('span.zc-btn-lbl', cancelLabel)),

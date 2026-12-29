@@ -16,6 +16,7 @@
 // A joining player picks a side (see siege.js): a hero of the village, the commander of a rival town, or the lord
 // of the dead.
 import * as THREE from 'three';
+import { WORLD_FORMAT, WORLD_FORMATS } from '../world/World.js';
 import { Entity } from '../entities/Entity.js';
 import { HumanoidModel } from '../entities/HumanoidModel.js';
 import { Zombie } from '../enemies/Zombie.js';
@@ -33,14 +34,15 @@ import { OwnVillage } from './ownVillage.js';
 import { browserRelay } from './browserPeer.js';
 import { hostBridge, joinEndpoint, LAN_PORT, openSocket } from './transport.js';
 import { syncClanCouncilDay } from './snapState.js';
+import { TICK, advanceTarget, applyHero, heroPose, heroRow, localPose, newer, setTarget } from './heroPose.js';
 
 export { LAN_PORT };
 const unavailable = {
+  version: 'Нужна новая версия игры для этого мира',
   nohost: 'На этом устройстве мир ещё не открыт для сети',
   full: 'Сетевой мир заполнен',
 };
 const hashId = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
-const TICK = 0.1;            // snapshot / position rate (s)
 const VIEW = 110;            // undead & villagers sent within this distance of a player
 const PLAYER_COLORS = ['#e8c040', '#40c0ff', '#ff6a5a', '#7aff60', '#d080ff', '#ffa040'];
 
@@ -66,21 +68,21 @@ export class NetFigure extends Entity {
     s.scale.set(2.2, 0.42, 1); s.position.y = this.height + 0.45; s.renderOrder = 8;
     this.object3d.add(s);
   }
-  setNet(x, y, z, yaw) {
-    this.netPos.set(x, y, z); this.netYaw = yaw;
-    if (this._first) { this._first = false; this.position.copy(this.netPos); this.yaw = yaw; }
+  // A guest's copy of a hero cannot be killed by a local explosion. Only
+  // the network pose can hide it. The host forwards damage via RemotePlayer.
+  damage(amount, source, opts) {
+    if (this.kind === 'netplayer') return false;
+    return super.damage(amount, source, opts);
   }
+  setNet(x, y, z, yaw) { setTarget(this, x, y, z, yaw); }
   update(dt) {
-    const k = Math.min(1, dt * 12);
     const ox = this.position.x, oz = this.position.z;
-    this.position.lerp(this.netPos, k);
-    if (this.position.distanceTo(this.netPos) > 8) this.position.copy(this.netPos);
-    let d = this.netYaw - this.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-    this.yaw += d * k;
+    advanceTarget(this, dt);
     const sp = Math.hypot(this.position.x - ox, this.position.z - oz) / Math.max(dt, 1e-3);
     this.speedNow += (sp - this.speedNow) * Math.min(1, dt * 8);
     this.tickStatus?.(0);
     this.model.update(dt, this.speedNow);
+    if (this.crouching) { this.model.body.rotation.x = 0.4; this.model.root.position.y = -0.12; }
     this.syncObject(dt);
   }
 }
@@ -106,7 +108,7 @@ export class Net {
     this.game = game;
     this.role = null;           // null | 'host' | 'client'
     this.ws = null;
-    this._t = 0;
+    this._t = 0; this._seq = 0;
     this.siege = new Siege(this);
     this.siegeRole = 'hero';    // a joined player's side
     this.siegeState = null;
@@ -229,6 +231,10 @@ export class Net {
       case 'lobby': this._sendTo(id, { t: 'lobby', towns: this.siege.lobbyTowns(), players: [...this.players.values()].map(q => q.playerName) }); break;
       case 'hello': {
         if (p) return;
+        if (g.world.format > (d.maxFormat ?? 6)) {
+          this._sendTo(id, { t: 'version' });
+          return;
+        }
         const name = String(d.name || 'Игрок').slice(0, 20);
         const rp = new RemotePlayer(g, this, id, name, PLAYER_COLORS[id % PLAYER_COLORS.length]);
         const side = this.siege.assign(rp, ROLES[d.role] ? d.role : 'hero', d.town ?? null);
@@ -251,13 +257,7 @@ export class Net {
         break;
       }
       case 'pos':
-        if (!p) return;
-        p.setNet(d.p[0], d.p[1], d.p[2], d.yaw);
-        p.hp = d.hp; p.dead = false;
-        p.hidden = !!d.dead; p.object3d.visible = !d.dead;
-        if (d.item !== p._item) { p._item = d.item; try { p.model.setHeld(d.item || null); } catch (e) { /* ignore */ } }
-        if (d.a && d.a !== p._a) p.model.play(d.a);
-        p._a = d.a;
+        if (p && applyHero(p, d, g.world) && Number.isFinite(d.hp)) p.hp = Math.max(0, d.hp);
         break;
       case 'set': this._remoteSet(id, d.x, d.y, d.z, d.id); break;
       case 'hit': {
@@ -288,7 +288,14 @@ export class Net {
   /** A joined player's block edit: breaking gives the village its drop, placing costs village resources. */
   _remoteSet(id, x, y, z, bid) {
     const g = this.game, w = g.world;
-    if (!w.inBounds(x, y, z)) return;
+    if (![x, y, z, bid].every(Number.isInteger) || !w.inBounds(x, y, z)) return;
+    // A travelling hero can mine before the host's terrain worker catches up.
+    // Read the actual block (and any previous edits) before checking cost and drops.
+    if (!w.isGenerated(x, z)) {
+      const at = this.players.get(id)?.netPos;
+      if (!at || Math.hypot(at.x - x, at.z - z) > 72) return;
+      w.ensureChunk(x >> 4, z >> 4);
+    }
     const prev = w.getBlock(x, y, z);
     if (prev === bid) return;
     const rp = this.players.get(id);
@@ -330,7 +337,11 @@ export class Net {
     if (!Array.isArray(b)) return;
     for (let i = 0; i + 3 < b.length && i < 240000; i += 4) {
       const x = b[i] | 0, y = b[i + 1] | 0, z = b[i + 2] | 0, id = b[i + 3] | 0;
-      if (BLOCKS[id] && w.inBounds(x, y, z)) w.setBlock(x, y, z, id);
+      if (!BLOCKS[id] || !w.inBounds(x, y, z)) continue;
+      // A distant ruler's village may not exist on the host yet. Unloaded
+      // edits do not emit block:changed, so include them in the next broadcast.
+      if (!w.isGenerated(x, z)) this._edits.push(x, y, z, id);
+      w.applyRemoteBlock(x, y, z, id);
     }
   }
   /** What a ruler's computer keeps of their village: saved with the host's world, in the town's record. */
@@ -491,13 +502,13 @@ export class Net {
     this._pvFigures();
     const st = g.state;
     this._resT = (this._resT || 0) + 1;
-    const base = { t: 'snap', tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])] };
+    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])] };
     if (this._resT % 5 === 0) base.res = st.resources;
     // everybody: host + joined players
     const heroes = [];
     const hp = g.player;
-    if (hp) heroes.push([0, 'Хозяин', +hp.position.x.toFixed(2), +hp.position.y.toFixed(2), +hp.position.z.toFixed(2), +hp.yaw.toFixed(2), hp.itemId || null, hp.dead ? 1 : 0, hp.model?.action || '']);
-    for (const p of this.players.values()) heroes.push([p.cid, p.playerName, +p.netPos.x.toFixed(2), +p.netPos.y.toFixed(2), +p.netPos.z.toFixed(2), +p.netYaw.toFixed(2), p._item || null, p.hidden ? 1 : 0, p._a || '']);
+    if (hp) heroes.push(heroRow(0, 'Хозяин', localPose(hp)));
+    for (const p of this.players.values()) heroes.push(heroRow(p.cid, p.playerName, p.pose || localPose(p)));
     const zs = g.waves?.zombies || [], vs = g.village?.villagers || [];
     for (const p of this.players.values()) {
       const at = p.netPos, ents = [];
@@ -576,7 +587,7 @@ export class Net {
       ws.onclose = () => { disconnected = true; clearTimeout(timer); resolve(null); };
       ws.onerror = ws.onclose;
       this.myName = name || 'Игрок';
-      ws.send(JSON.stringify({ t: 'hello', name: this.myName, role, town, relation }));
+      ws.send(JSON.stringify({ t: 'hello', maxFormat: WORLD_FORMAT, name: this.myName, role, town, relation }));
     });
     const abort = (reason) => {
       ws.close();
@@ -584,6 +595,7 @@ export class Net {
       return { ok: false, reason };
     };
     if (!welcome || welcome.t !== 'welcome') return abort(unavailable[welcome?.t] || 'Хозяин не ответил');
+    if (!Object.hasOwn(WORLD_FORMATS, welcome.format)) return abort(unavailable.version);
     // the host's world: same seed, plus every edit made in it
     g.running = false;
     try {
@@ -634,6 +646,7 @@ export class Net {
     if (g.village) g.village.netSpawn = new THREE.Vector3(...welcome.spawn);
     this.role = 'client';
     this.me = welcome.you;
+    this._lastSnap = undefined;
     this.siegeRole = welcome.role || 'hero'; this.siegeTown = welcome.town; this.siegeState = null;
     this.proxies = new Map();
     this.heroes = new Map();
@@ -713,10 +726,8 @@ export class Net {
     switch (m.t) {
       case 'blocks': {
         const b = m.b, w = g.world;
-        for (let i = 0; i < b.length; i += 4) {
-          w.setBlock(b[i], b[i + 1], b[i + 2], b[i + 3], { fromNet: true });
-          w.changes?.set(w.index(b[i], b[i + 1], b[i + 2]), b[i + 3]);
-        }
+        if (!Array.isArray(b)) break;
+        for (let i = 0; i + 3 < b.length; i += 4) w.applyRemoteBlock(b[i], b[i + 1], b[i + 2], b[i + 3]);
         break;
       }
       case 'snap': this._applySnap(m); break;
@@ -766,6 +777,8 @@ export class Net {
     if (typeof m.age === 'number' && m.age !== (st.age | 0)) { st.age = m.age; g.bus.emit('age:changed', { age: m.age }); }
   }
   _applySnap(m) {
+    if (!newer(m.seq, this._lastSnap)) return;
+    this._lastSnap = m.seq;
     const g = this.game, st = g.state;
     // a ruler's village keeps its own clock (its nights start its waves), set right only when it drifts
     if (!this.ownVillage || Math.abs(st.timeOfDay - m.tod) > 0.01) {
@@ -819,19 +832,15 @@ export class Net {
     // other heroes
     const seenH = new Set();
     for (const h of m.heroes || []) {
-      const id = h[0];
+      if (!Array.isArray(h) || h.length < 9 || h[0] === this.me) continue;
+      const id = h[0], pose = heroPose(h);
       seenH.add(id);
-      let f = this.heroes.get(id);
-      if (!f) {
-        f = new NetFigure(g, { kind: 'netplayer', faction: 'village', skin: playerSkin(), name: h[1], color: id === 0 ? '#ffd860' : PLAYER_COLORS[id % PLAYER_COLORS.length] });
-        g.entities.add(f);
-        this.heroes.set(id, f);
-      }
-      f.setNet(h[2], h[3], h[4], h[5]);
-      if (h[6] !== f._item) { f._item = h[6]; try { f.model.setHeld(h[6] || null); } catch (e) { /* ignore */ } }
-      f.object3d.visible = !h[7];
-      if (h[8] && h[8] !== f._a) f.model.play(h[8]);
-      f._a = h[8];
+      const current = this.heroes.get(id);
+      if (current) { applyHero(current, pose, g.world); continue; }
+      const f = new NetFigure(g, { kind: 'netplayer', faction: 'village', skin: playerSkin(), name: h[1], color: id === 0 ? '#ffd860' : PLAYER_COLORS[id % PLAYER_COLORS.length] });
+      if (!applyHero(f, pose, g.world)) { f.dispose(); continue; }
+      g.entities.add(f);
+      this.heroes.set(id, f);
     }
     for (const [id, f] of this.heroes) if (!seenH.has(id)) { this.heroes.delete(id); g.entities.remove(f); }
   }
@@ -850,10 +859,10 @@ export class Net {
     if (!this.active) return;
     if (this.isHost && this.players?.size) this.siege.update(dt);
     this._t += dt;
-    if (this._t < TICK) return;
-    this._t = 0;
+    if (this._t + 1e-9 < TICK) return;
+    this._t = Math.max(0, this._t - TICK);
     if (this.isHost) { this._hostTick(); return; }
     const p = this.game.player;
-    if (p) this.send({ t: 'pos', p: [+p.position.x.toFixed(2), +p.position.y.toFixed(2), +p.position.z.toFixed(2)], yaw: +p.yaw.toFixed(2), hp: Math.round(p.hp), dead: p.dead ? 1 : 0, item: p.itemId || null, a: p.model?.action || '' });
+    if (p) this.send({ t: 'pos', seq: ++this._seq, ...localPose(p), hp: Math.round(p.hp) });
   }
 }

@@ -1,0 +1,83 @@
+/* Field kit. The HUD shares the inventory's brass trim and cool dark surfaces. */
+.zc-hud {
+  --hud-bg: linear-gradient(120deg,#203338f2,#0c171def 75%);
+  --hud-line: #caa467b8;
+  --hud-gold: #ffdc9b;
+  color:#f6f1e2;
+  font:400 13px/1.35 Inter,system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+.zc-hud :is(.zc-panel,.zc-shortcuts,.zc-pause-btn,.zc-rpill) {
+  background:var(--hud-bg);
+  border:1px solid var(--hud-line);
+  border-radius:12px;
+  box-shadow:inset 0 0 0 3px #0c161a88,inset 0 0 0 4px #dabb7a20,0 4px 15px #0005;
+}
+.zc-hud button:focus-visible { outline:2px solid var(--hud-gold); outline-offset:1px; }
+.zc-hud .zc-shortcuts {
+  position:absolute; top:calc(var(--st) + 90px); left:var(--sl);
+  display:grid; gap:2px; padding:5px;
+}
+.zc-hud .zc-mode-btn {
+  position:relative; inset:auto; height:39px; padding:0 9px; border:0;
+  border-radius:7px; background:none; box-shadow:none;
+  color:#f3ebd6; font:600 13px Inter, sans-serif;
+}
+.zc-hud .zc-mode-btn:hover,.zc-hud .zc-mode-btn:focus-visible { background:#dfbf7626; }
+.zc-hud .zc-mode-btn:first-child { color:var(--hud-gold); background:#d9b47417; }
+.zc-hud .zc-mode-ico { width:25px; height:25px; background:none; box-shadow:none; }
+.zc-hud .zc-mode-ico img { width:22px; height:22px; }
+.zc-hud .zc-key-badge { margin-left:auto; border:1px solid #cbb58460; background:#08131885; padding:2px 5px; font:600 11px Inter; color:#dfceaa; }
+.zc-hud .zc-vitals { padding:7px 12px; }
+.zc-hud .zc-bar-track { background:#081116; border-radius:3px; box-shadow:0 0 0 1px #dbbf8744; }
+.zc-hud .zc-bar-shine { opacity:.48; }
+.zc-hud .hp .zc-bar-fill { background:linear-gradient(90deg,#9f3441,#eb6553); }
+.zc-hud .mp .zc-bar-fill { background:linear-gradient(90deg,#27549b,#599edf); }
+.zc-hud .st .zc-bar-fill { background:linear-gradient(90deg,#24684f,#67b688); }
+.zc-hud .zc-bar-val { font-family:Inter,sans-serif; font-size:10px; }
+.zc-hud .zc-resbar { width:max-content; max-width:calc(100% - 600px); flex-wrap:wrap; justify-content:center; }
+.zc-hud .zc-chip { min-width:0; font:600 13px Inter,sans-serif; gap:4px; padding:0 6px; }
+.zc-hud .zc-chip img { width:20px; height:20px; }
+.zc-hud .zc-minimap { border-radius:13px; border:2px solid #18282a; outline:1px solid var(--hud-line); }
+.zc-hud .zc-minimap-frame { border:1px solid #efcd85b8; background:none; }
+.zc-hud .zc-minimap-n { background:#0b191dcc; padding:1px 5px; border-radius:4px; color:#ffe4ad; }
+.zc-hud .zc-day { font:700 19px var(--f-body); letter-spacing:0; color:var(--hud-gold); }
+.zc-hud .zc-clock { padding:7px 10px; }
+.zc-hud .zc-timer { font-size:12px; color:#e9eee8; }
+.zc-hud .zc-qt { width:238px; padding:9px; }
+.zc-hud .zc-qt-top { gap:4px; }
+.zc-hud .zc-qt-head { padding:0; color:var(--hud-gold); font:700 15px var(--f-body); }
+.zc-hud .zc-qt-journal { padding:5px; font:600 11px Inter,sans-serif; border-radius:5px; background:#abc9c315; color:#cfdfdb; }
+.zc-hud .zc-qt-list { max-height:31vh; gap:4px; }
+.zc-hud .zc-qt-q { flex:none; width:100%; text-align:left; padding:8px; border:0; background:#040f1444; box-shadow:none; font:inherit; }
+.zc-hud .zc-qt-q:hover { background:#ffffff10; }
+.zc-hud .zc-qt-q:not(:first-child) .zc-qt-hint { display:none; }
+.zc-hud .zc-qt-hint { margin-top:7px; color:#dfc897; }
+.zc-hud .zc-qt-goal { color:#c2d3d3; }
+.zc-qt-progress { height:3px; margin-top:7px; border-radius:3px; background:#ffffff1c; overflow:hidden; }
+.zc-qt-progress i { display:block; height:100%; background:#8dddb1; }
+.zc-hud .zc-hotbar { padding:6px; }
+.zc-hud .zc-slot { background:linear-gradient(#2c4146,#122126); box-shadow:inset 0 0 0 1px #dabb7a42; }
+.zc-hud .zc-slot.sel { background:linear-gradient(#735734,#3f3829); box-shadow:inset 0 0 0 2px #ffda8c,0 0 12px #f8bd5455; }
+.zc-hud .zc-slot.sel::after { content:''; position:absolute; bottom:3px; height:2px; width:40%; background:#ffdd97; }
+.zc-hud .zc-slot-key { font:600 10px Inter; color:#e8dcbf; }
+.zc-hud .zc-itemname { color:#fff3d0; text-shadow:0 1px 3px #000,0 0 8px #000; }
+.zc-hud .zc-slot-lock img { width:30%; height:30%; }
+.zc-hud .zc-crosshair { filter:drop-shadow(0 1px 2px #0008); }
+@media (max-width:1150px) {
+  .zc-hud .zc-resbar { max-width:calc(100% - 484px); }
+  .zc-hud .zc-chip { font-size:11px; padding:0 3px; gap:2px; }
+  .zc-hud .zc-chip img { width:16px; height:16px; }
+}
+.o-compact .zc-hud .zc-shortcuts { padding:3px; }
+.o-portrait .zc-hud .zc-shortcuts { top:calc(var(--st) + 130px); }
+.o-short .zc-hud .zc-shortcuts { top:calc(var(--st) + 74px); }
+.o-portrait .zc-hud .zc-resbar { width:auto; max-width:none; }
+.o-compact .zc-hud .zc-qt { width:201px; padding:6px; }
+.o-compact .zc-hud .zc-qt-head { font-size:13px; }
+.o-compact .zc-hud .zc-qt-journal { font-size:10px; }
+.o-compact .zc-hud .zc-clock { padding:5px 7px; }
+.o-compact .zc-hud .zc-dial { display:none; }
+.o-compact .zc-hud .zc-day { font-size:15px; }
+.o-compact .zc-hud .zc-timer { font-size:10px; }
+.o-compact .zc-hud .zc-qt-list { max-height:25vh; }

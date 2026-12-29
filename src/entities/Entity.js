@@ -27,7 +27,7 @@ export class Entity {
     this.invuln = 0;
     this.object3d = opts.object3d || new THREE.Group();
     this.model = null;         // HumanoidModel if any
-    this._lightT = Math.random() * 0.3;
+    this._modelLightT = Math.random() * 0.25; // independent of the player's first-person eye sample
   }
   get center() { return this._c || (this._c = new THREE.Vector3()), this._c.set(this.position.x, this.position.y + this.height * 0.5, this.position.z); }
   get eye() { return this._e || (this._e = new THREE.Vector3()), this._e.set(this.position.x, this.position.y + this.height * 0.9, this.position.z); }
@@ -59,9 +59,9 @@ export class Entity {
     this.object3d.position.copy(this.position);
     this.object3d.rotation.y = this.yaw;
     if (this.model) {
-      this._lightT -= dt;
-      if (this._lightT <= 0) {
-        this._lightT = 0.25;
+      this._modelLightT -= dt;
+      if (this._modelLightT <= 0) {
+        this._modelLightT = 0.25;
         const w = this.game.world;
         const l = w.getLight(Math.floor(this.position.x), Math.floor(this.position.y + 1), Math.floor(this.position.z));
         // underground the player's miner's lamp lights creatures near the camera too (see chunkMaterials)

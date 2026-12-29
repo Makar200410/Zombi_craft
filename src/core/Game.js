@@ -39,7 +39,7 @@ function detectQuality() {
   const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4;
   // phones start conservative; adaptive quality (see _adaptQuality) steps down further if FPS is poor
-  let q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'ultra';
+  let q = touch ? (mem >= 6 && cores >= 8 ? 'medium' : 'low') : 'ultraHigh';
   try { const saved = localStorage.getItem('zc_quality'); if (QUALITY_LEVELS.includes(saved)) q = saved; } catch (e) { /* ignore */ }
   return { q, touch };
 }
@@ -115,7 +115,8 @@ export class Game {
     size = size || F.size;
     progress(0.15, 'Генерация мира…');
     await tick();
-    if (this.chunkRenderer) { this.scene.remove(this.chunkRenderer.group); this.chunkRenderer.group.traverse(o => o.geometry?.dispose()); this.chunkRenderer.mesher?.terminate(); }
+    this.chunkRenderer?.dispose();
+    this.chunkRenderer = null;
     for (const e of [...(this.entities?.list || [])]) if (e.kind !== 'player') this.entities.remove(e);
     this.state.seed = seed;
     this.world?.stopWorker?.();

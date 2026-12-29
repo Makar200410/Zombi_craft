@@ -125,8 +125,8 @@ export function createAtmosphere(sky) {
         col = mix(col, uBottom, smoothstep(.0, .32, -h));
         // Amber and rose around the setting sun, blue-violet on the opposite horizon.
         float towards = .5 + .5 * sd;
-        vec3 blush = mix(vec3(.30, .14, .55), vec3(1.35, .27, .058), towards * towards);
-        col = mix(col, blush, sunset * .59 * smoothstep(.0, .15, h) * (1.0 - smoothstep(.15, .64, h)));
+        vec3 blush = mix(vec3(.30, .14, .55), vec3(1.35, .28, .046), towards * towards);
+        col = mix(col, blush, sunset * .72 * smoothstep(.0, .15, h) * (1.0 - smoothstep(.15, .64, h)));
         if (h > 0.0 && uNight > 0.0) {
           col += stars(d) * uNight * uNight * clear * smoothstep(.02, .23, h);
         }

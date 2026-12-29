@@ -25,6 +25,7 @@ const KEYS = [
   { t: 1.00, top: 0x02040c, horizon: 0x0a1226, bottom: 0x020308, fog: 0x070b18, sun: 0x8899ff, amb: 0.16, sunI: 0.0, moonI: 0.22, cloud: 0x1a2030 },
 ];
 const C = (h) => new THREE.Color(h);
+const WHITE = new THREE.Color(0xffffff);
 const KC = KEYS.map(k => ({ ...k, top: C(k.top), horizon: C(k.horizon), bottom: C(k.bottom), fog: C(k.fog), sun: C(k.sun), cloud: C(k.cloud) }));
 
 export class Renderer {
@@ -205,6 +206,7 @@ export class Renderer {
     if (cloud > 0 || fogW > 0) {
       const grey = this._grey || (this._grey = new THREE.Color());
       for (const k of ['top', 'horizon', 'fog', 'cloud']) {
+        const l = c[k].r * 0.3 + c[k].g * 0.55 + c[k].b * 0.15;
         grey.setRGB(l * 0.82, l * 0.86, l * 0.93);
         c[k].lerp(grey, cloud * (k === 'cloud' ? 0.6 : 0.8));
       }
@@ -243,7 +245,7 @@ export class Renderer {
     this.moon.target.position.copy(focus);
     this.moon.intensity = moonI * (1 - rain * 0.5);
     this.hemi.intensity = amb * (1 - rain * 0.15) * (1 - (W?.storm || 0) * 0.3) + flash * 2.2;
-    this.hemi.color.copy(c.horizon).lerp(new THREE.Color(0xffffff), 0.4);
+    this.hemi.color.copy(c.horizon).lerp(WHITE, 0.4);
     this.hemi.groundColor.set(0x6b6656).multiplyScalar(0.45 + amb * 0.55);
     if (this.keyLight.visible) {
       const day = this.sunDir.y >= 0;
@@ -296,6 +298,8 @@ export class Renderer {
     worldUniforms.uSkyLight.value = 1 - night * 0.7;
     worldUniforms.uBlockLightStrength.value = 1.1 + night * 0.6;
     this.renderer.toneMappingExposure = 1.0 + night * 0.25;
+    worldUniforms.uSea.value = this.game.world?.sea ?? 20;
+    worldUniforms.uSnowLine.value = this.game.world?.format >= 7 ? 45 : 32;
     this.sky.baseY = (this.game.world?.sea ?? 20) - 20;      // cloud decks sit at the same height above the sea in every world
     this.sky.update(dt, this.camera.position, this.sunDir, c, night, this.game.time, W);
     if (this.sky.ultra) {

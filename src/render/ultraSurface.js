@@ -1,11 +1,11 @@
-// Preserve square texels up close, with a one-screen-pixel transition at their
-// boundaries. Sample with the original gradients for stable anisotropic filtering.
+// Limit the filter footprint to one gutter at grazing angles. Coarser
+// mipmaps would blend the next tile into distant leaves, grass and snow.
 export const sampleAtlas = /* glsl */`
   vec2 dim = vec2(textureSize(map, 0));
-  vec2 pixel = vMapUv * dim;
-  vec2 edge = floor(pixel + 0.5);
-  vec2 coord = (edge + clamp((pixel - edge) / clamp(fwidth(pixel), 0.001, 1.0), -0.5, 0.5)) / dim;
-  vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv);
+  vec2 coord = vMapUv;
+  vec2 dx = dFdx(coord), dy = dFdy(coord);
+  dx *= min(1.0, 8.0 / max(.001, length(dx * dim)));
+  dy *= min(1.0, 8.0 / max(.001, length(dy * dim)));
   diffuseColor *= textureGrad(map, coord, dx, dy);
 `;
 
@@ -57,7 +57,42 @@ export const surfaceLighting = /* glsl */`
 // from reading as a single repeating tile. Preserve flowers, stone and torch colours.
 export const vegetationTint = /* glsl */`
   float green = smoothstep(0.015, 0.12, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
-  float patchTone = sin(dot(vPos.xz, vec2(.23, .35))) * .55 + sin(dot(vPos.xz, vec2(.65, -.31))) * .45;
-  vec3 leafTint = mix(vec3(.76, .91, 1.3), vec3(1.30, 1.05, .82), patchTone * .5 + .5);
+  vec2 meadowUV = (vPos.xz + vPos.y * vec2(.37, .23)) * .017;
+  float patchTone = clamp(4.7 * (texture2D(uCloudNoise, meadowUV).r - .5), -1., 1.);
+  vec3 leafTint = mix(vec3(.61, .83, 1.27), vec3(1.29, 1.03, .86), patchTone * .5 + .5);
   diffuseColor.rgb *= mix(vec3(1.0), leafTint, green * open);
+`;
+
+// Triplanar-like projections elongated along avalanche gullies. Use the same
+// periodic noise map as the atmosphere, without another texture allocation.
+export const alpineColour = /* glsl */`
+  uniform float uSea, uSnowLine;
+  uniform sampler2D uCloudNoise;
+  vec3 ridgeColour(vec3 terrain, vec3 vFarPos, float vIncline) {
+  float altitude = vFarPos.y - uSea;
+  vec2 p = vFarPos.xz;
+  float rock = smoothstep(15., 26., altitude);
+  if (altitude > 1.) {
+    vec2 cliff = p + vFarPos.y * vec2(.29, -.13);
+    float ribs = texture2D(uCloudNoise, cliff * .017).r - .5;
+    float crack = texture2D(uCloudNoise, cliff * .061 + ribs * .023).r - .5;
+    float grain = texture2D(uCloudNoise, p * .12 + vFarPos.y * .065).r - .5;
+    float roughness = ribs * .84 + crack * .57 + grain * .43;
+    terrain *= clamp(.86 + roughness * 2.7, .36, 1.46);
+    vec3 slate = vec3(.092, .109, .133) * clamp(.86 + roughness * 3.9, .18, 2.2);
+    float steep = 1.0 - clamp(vIncline, .0, 1.);
+    // Narrow fissures break the snow line and expose slate in the gullies.
+    float gully = 1. - smoothstep(.0, .042, abs(ribs - .06 + .21 * grain));
+    slate *= 1. - .43 * gully;
+    float line = altitude - gully * 10. - uSnowLine - steep * 21. + ribs * 54. + crack * 29. + grain * 12.;
+    // Wind scours steep faces even above the snow line. Keep exposed
+    // seams of slate visible high on a ridge instead of a solid white cap.
+    float cliffFace = smoothstep(.28, .70, steep + ribs * .56 + crack * .32);
+    float snow = smoothstep(-3., 3., line) * (1. - .94 * cliffFace);
+    vec3 glacier = mix(vec3(.50, .61, .73), vec3(1.), smoothstep(-.4, .13, roughness));
+    glacier *= clamp(1. + .84 * roughness - .32 * gully, .48, 1.16);
+    terrain = mix(terrain, mix(slate, glacier, snow), rock);
+  }
+  return terrain;
+  }
 `;

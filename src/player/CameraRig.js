@@ -55,7 +55,7 @@ export class CameraRig {
     this.trans = null;
     this.view = 'fp';
     if (p) { this.yaw = p.yaw || 0; this.target.copy(p.position); }
-    this.pitch = -0.12;
+    this.pitch = 0.055;
     this.eyeY = null;
     this.cmdDist = this.cmdDistTarget = 34;
   }

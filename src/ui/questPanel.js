@@ -23,7 +23,7 @@ export class QuestTracker {
     this.ui.click();
     this.apply();
   }
-  apply() { toggle(this.root, 'min', this.collapsed); this.arrow.textContent = this.collapsed ? '▸' : '▾'; }
+  apply() { this.head.setAttribute('aria-expanded', String(!this.collapsed)); toggle(this.root, 'min', this.collapsed); this.arrow.textContent = this.collapsed ? '▸' : '▾'; }
   update() {
     const qs = this.game.quests;
     toggle(this.root, 'hidden', !this.game.running || !qs);
@@ -40,8 +40,10 @@ export class QuestTracker {
       // how to do the next unfinished goal
       const gi = a.prog.findIndex(p => !p.done);
       const hint = gi >= 0 ? qs.hint(a.q.goals[gi]) : '';
-      this.list.append(h('div.zc-qt-q' + (side ? '.side' : ''), { title: a.q.desc, onclick: () => this.ui.quests.show(a.q.id) },
-        h('div.zc-qt-title', a.q.title), goals, hint ? h('div.zc-qt-hint', '💡 ' + hint) : null));
+      const n = a.prog.length || 1;
+      const ratio = a.prog.reduce((v, p) => v + (p.done ? 1 : Math.min(1, (p.cur || 0) / Math.max(1, p.n || 1))), 0) / n;
+      this.list.append(h('button.zc-qt-q' + (side ? '.side' : ''), { title: a.q.desc, onclick: () => this.ui.quests.show(a.q.id) },
+        h('div.zc-qt-title', a.q.title), goals, h('div.zc-qt-progress', h('i', {style: {width: Math.round(100*ratio)+'%'}})), hint ? h('div.zc-qt-hint', hint) : null));
     }
     if (!qs.active.length) this.list.append(h('div.zc-qt-q', h('div.zc-qt-title', 'Все задания выполнены!')));
   }

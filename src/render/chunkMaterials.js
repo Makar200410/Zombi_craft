@@ -1,7 +1,7 @@
 import { isUltra } from './quality.js';
 import * as THREE from 'three';
 import { hdAtlas } from '../art/hdAtlas.js';
-import { detailNormal, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
+import { alpineColour, detailNormal, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
 import { waterLighting, waterPars } from './ultraWater.js';
 
 // Shared uniforms driven by the Renderer every frame.
@@ -12,6 +12,7 @@ export const worldUniforms = {
   uSunPower: { value: 0 },
   uHorizon: { value: new THREE.Color() },
   uSkyTop: { value: new THREE.Color() },
+  uSea: { value: 320 }, uSnowLine: { value: 45 },
   uCloudNoise: { value: null },
   uCloudColor: { value: new THREE.Color() },
   uCloudDeck: { value: new THREE.Vector4() },  // wind offset x,z, world height, cover
@@ -29,7 +30,7 @@ export const worldUniforms = {
   uLamp: { value: 0 },              // 0..1 its strength (0 on the surface)
 };
 
-const wind = `float sw = light.w < 1.5 ? light.w : 0.0;
+const wind = `float sw = light.w > 0. && light.w < 1.5 ? light.w : 0.0;
 float ph = position.x * 0.7 + position.z * 0.9;
 transformed.x += sin(uTime * 1.7 + ph) * 0.06 * sw * uWind;
 transformed.z += cos(uTime * 1.3 + ph * 1.3) * 0.05 * sw * uWind;`;
@@ -73,6 +74,8 @@ uniform float uTime;
 #ifdef ULTRA
 uniform vec3 uSunDir, uSunColor, uHorizon, uSkyTop;
 uniform float uSunPower, uNight, uOvercast, uRain;
+uniform vec4 uCloudDeck;
+${alpineColour}
 ${water ? waterPars : ''}
 #endif`)
       .replace('#include <normal_fragment_maps>', `#ifdef USE_NORMALMAP
@@ -102,6 +105,14 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.7, 0.73, 0.79), uWet * open);
   #ifdef ULTRA
     ${vegetationTint}
+    #ifdef USE_NORMALMAP
+      // Match the outlying terrain to the same rock and snow fields as the horizon.
+      if (vLight.w < -.5 && vPos.y > uSea + 14.) {
+        float fade = smoothstep(38., 102., vViewPosition.z);
+        vec3 strata = ridgeColour(diffuseColor.rgb, vPos, vUp);
+        diffuseColor.rgb = mix(diffuseColor.rgb, strata, fade);
+      }
+    #endif
     // Amber light along the thin upper edges of blades and fronds.
     #ifdef VOXEL_PLANT
       diffuseColor.rgb *= mix(vec3(1.), vec3(1.24, 1.12, .93),
@@ -131,6 +142,17 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   float blk = pow(vLight.z, 1.6);
   float skyVis = sky * uSkyLight;
   #ifdef ULTRA
+    // Project the atmosphere's moving cloud deck along the sun. Filtering
+    // softens its penumbra and leaves indirect skylight in shaded clearings.
+    vec2 slope = uSunDir.xz * inversesqrt(uSunDir.y * uSunDir.y + .006);
+    vec2 shadeUV = (vPos.xz - uCloudDeck.xy + slope * (uCloudDeck.z - vPos.y)) * (1.48 / 1024.);
+    float shade = smoothstep(.51, .69, texture2D(uCloudNoise, shadeUV).r + .263 * uCloudDeck.w);
+    reflectedLight.directDiffuse *= 1. - .36 * shade * smoothstep(.03, .33, uSunDir.y);
+    if (vLight.w < -.5) {
+      float farSlope = smoothstep(36., 112., vViewPosition.z);
+      ao = mix(ao, 1., farSlope * .85);
+      sky = mix(sky, smoothstep(.04, .68, sky), farSlope);
+    }
     // Localise the orange pools of torch light, keeping moonlit areas cool.
     blk *= mix(1.0, pow(max(vLight.z, 0.0), 1.15), sky);
   #endif

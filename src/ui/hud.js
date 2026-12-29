@@ -108,7 +108,7 @@ export class Hud {
     this.slots = [];
     this.hotbar = h('div.zc-hotbar.zc-panel');
     for (let i = 0; i < 9; i++) {
-      const s = { i, id: null, img: img(''), lock: h('div.zc-slot-lock', img(glyph('lock'))), key: h('span.zc-slot-key', String(i + 1)), cd: h('div.zc-slot-cd') };
+      const s = { i, id: undefined, img: img(''), lock: h('div.zc-slot-lock', img(glyph('lock'))), key: h('span.zc-slot-key', String(i + 1)), cd: h('div.zc-slot-cd') };
       s.el = h('button.zc-slot.ui-i', { onclick: () => this.onSlot(i) }, s.img, s.cd, s.lock, s.key);
       this.slots.push(s); this.hotbar.appendChild(s.el);
     }
@@ -130,7 +130,8 @@ export class Hud {
     this.bottom = h('div.zc-bottom', this.itemName, h('div.zc-palette-wrap', this.paletteLbl, h('div.zc-palette-row', arrow(-1), this.palette, arrow(1))), this.hotbar);
 
     this.fps = h('div.zc-fps');
-    root.append(this.topLeft, this.modeBtn, this.craftBtn, this.invBtn, this.rivalsBtn, this.resbar, this.topRight, this.crosshair, this.bottom, this.fps);
+    const shortcuts = h('nav.zc-shortcuts', { 'aria-label': 'Быстрые действия' }, this.modeBtn, this.invBtn, this.craftBtn, this.rivalsBtn);
+    root.append(this.topLeft, shortcuts, this.resbar, this.topRight, this.crosshair, this.bottom, this.fps);
 
     this._prevRes = { ...this.game.state.resources };
     this._nameT = 0; this._lastSel = -1; this._lastBuild = -1;
@@ -367,11 +368,16 @@ export class Hud {
         s.id = id;
         s.img.src = id ? itemIcon(id) : '';
         s.img.style.visibility = id ? 'visible' : 'hidden';
-        s.el.title = id ? (ITEMS[id]?.name || id) : '';
+        s.el.title = id ? (ITEMS[id]?.name || id) : 'Пустая ячейка';
+        s.el.setAttribute('aria-label', (i + 1) + ' · ' + s.el.title);
       }
       const locked = id ? !this.isItemUnlocked(id) : false;
       toggle(s.el, 'locked', locked);
       toggle(s.el, 'sel', p.selected === i);
+      if (s.active !== (p.selected === i)) {
+        s.active = p.selected === i;
+        s.el.setAttribute('aria-pressed', String(s.active));
+      }
       const it = ITEMS[id];
       toggle(s.el, 'nomana', !!(it && it.manaCost && (p.mana ?? 0) < it.manaCost));
       // cooldown sweep (selected slot; only for slow weapons so fast swings don't flicker)

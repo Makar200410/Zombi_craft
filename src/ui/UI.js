@@ -1,5 +1,8 @@
 // UI root: DOM overlay (#ui) orchestrating HUD, menus, command-mode panels, research tree, toasts.
 import './ui.css';
+import './hud.css';
+import './panels.css';
+import './menus.css';
 import { QUALITY_LEVELS } from '../render/quality.js';
 import { GameState } from '../core/state.js';
 import { h, noiseURL, toggle, clamp, BUILDING_TYPES, resourceIcon } from './dom.js';

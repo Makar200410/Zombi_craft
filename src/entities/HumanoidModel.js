@@ -1,3 +1,4 @@
+import { characterDetail } from '../art/characterDetail.js';
 import * as THREE from 'three';
 import { makeItemMesh } from './itemMesh.js';
 
@@ -62,11 +63,11 @@ function skinBox(part, px, inflate = 0) {
 }
 
 const texCache = new WeakMap();
-function skinTexture(canvas) {
+function skinTexture(canvas, zombie) {
   let t = texCache.get(canvas);
   if (!t) {
-    t = new THREE.CanvasTexture(canvas);
-    t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t = new THREE.CanvasTexture(characterDetail(canvas, zombie));
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
     t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
     texCache.set(canvas, t);
   }
@@ -93,9 +94,16 @@ export class HumanoidModel {
     this.group = new THREE.Group();
     this.root = new THREE.Group();    // rotated for death fall
     this.group.add(this.root);
-    this.material = new THREE.MeshLambertMaterial({ map: skinTexture(skin), alphaTest: 0.5 });
-    this.baseColor = new THREE.Color(1, 1, 1);
-    const mk = (part) => { const m = new THREE.Mesh(skinBox(part, px), this.material); m.castShadow = true; m.receiveShadow = false; return m; };
+    this.material = new THREE.MeshLambertMaterial({ map: skinTexture(skin, zombie), alphaTest: 0.5 });
+    // Use the same skin sample for local torch light, independent of sunlight and hurt flashes.
+    this.blockLight = { value: 0 };
+    this.material.onBeforeCompile = shader => {
+      shader.uniforms.uBlockLight = this.blockLight;
+      shader.fragmentShader = 'uniform float uBlockLight;\n' + shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += sampledDiffuseColor.rgb * vec3(1., .61, .31) * uBlockLight;`);
+    };
+    const mk = (part) => { const m = new THREE.Mesh(skinBox(part, px), this.material); m.castShadow = m.receiveShadow = true; return m; };
     const wmul = width;
     // pivots
     this.body = new THREE.Group(); this.body.position.y = 12 * px; this.root.add(this.body);
@@ -128,7 +136,7 @@ export class HumanoidModel {
 
   addHat(type, color) {
     const px = this.px, g = new THREE.Group(); g.position.y = 8 * px;
-    const box = (w, h, d, c, y = 0, x = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * px, h * px, d * px), hatMat(c)); m.position.set(x * px, y * px + h * px / 2, z * px); m.castShadow = true; g.add(m); return m; };
+    const box = (w, h, d, c, y = 0, x = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w * px, h * px, d * px), hatMat(c)); m.position.set(x * px, y * px + h * px / 2, z * px); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
     if (type === 'straw') { box(14, 1, 14, color || 0xd8b25a, -0.5); box(8.6, 3, 8.6, color || 0xcaa048, 0); box(8.8, 1, 8.8, 0x8a3a2a, 0.3); }
     else if (type === 'helmet') { box(9, 4, 9, color || 0x9aa3ad, -1.5); box(9.2, 1, 9.2, 0x6c747d, -1.8); box(1, 4, 1, 0x6c747d, -3.5, 0, 4.4); }
     else if (type === 'wizard') { box(12, 1, 12, color || 0x4a2a8a, -0.5); box(8, 3, 8, color || 0x4a2a8a, 0.5); box(6, 3, 6, color || 0x4a2a8a, 3.5, 0.5, -0.5); box(4, 3, 4, color || 0x4a2a8a, 6.5, 1, -1.5); box(2, 3, 2, color || 0x4a2a8a, 9.5, 1.5, -2.5); box(8.4, 1, 8.4, 0xe8c040, 0.8); }
@@ -175,9 +183,12 @@ export class HumanoidModel {
 
   flash(color = 0xff3030) { this.flashT = 0.18; this.flashColor.set(color); }
   /** sky/block 0..1 from world light at entity position */
-  setLight(sky, block, night) {
-    const s = 0.12 + 0.88 * sky * sky;
-    this._light = { s, b: Math.pow(block, 1.6) };
+  setLight(sky, block, night = 0) {
+    const open = sky * sky;
+    this._sky = 0.12 + 0.88 * open;
+    // Match the warm pools of light on nearby blocks, with a shorter reach outdoors.
+    const torch = Math.pow(block, 1.6) * (1 + (Math.pow(block, 1.15) - 1) * open);
+    this._torch = torch * (.86 + .42 * night) * (1 - .55 * open * (1 - .7 * night));
   }
 
   update(dt, speed = 0) {
@@ -237,15 +248,13 @@ export class HumanoidModel {
       this.root.position.y = e * 2 * px;
     } else { this.root.rotation.x = 0; }
     // hurt flash + lighting
-    const L = this._light || { s: 1, b: 0 };
+    this.blockLight.value = this.flashT > 0 ? 0 : (this._torch || 0);
     if (this.flashT > 0) {
       this.flashT -= dt;
       this.material.emissive.copy(this.flashColor).multiplyScalar(0.6);
       this.material.color.setRGB(1, 0.6, 0.6);
     } else {
-      // warm block light tints the texture (multiplies it) instead of an additive emissive that washes skins out to white
-      const b = L.b * 0.45;
-      this.material.color.setRGB(Math.min(1.25, L.s + b), Math.min(1.25, L.s + b * 0.72), Math.min(1.25, L.s + b * 0.42));
+      this.material.color.setScalar(this._sky ?? 1);
       this.material.emissive.setRGB(0, 0, 0);
     }
   }

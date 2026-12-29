@@ -5,7 +5,8 @@ import { isUltra } from './quality.js';
 // buildings are drawn as simple blocks of their size and colour. The near ring has a round hole where the real
 // chunks are, the far ring a square hole where the near ring is.
 import * as THREE from 'three';
-import { alpineColour, distantTrees } from './alpine.js';
+import { alpineColour } from './ultraSurface.js';
+import { distantTrees } from './alpine.js';
 import { worldUniforms } from './chunkMaterials.js';
 import { BUILDING_TYPES } from '../village/buildings.js';
 
@@ -15,7 +16,7 @@ export { HAZE };
 const WALLS = [0x8a6a45, 0x8a6a45, 0x9a958c, 0x9a958c, 0xa45c45, 0xa45c45, 0xbdbab2, 0xcfd3d8, 0xd8dde4, 0xe2e8ee];
 
 /** Lambert material that skips fragments inside the hole(s) and takes the weather's snow. */
-function holed(params, uni, sea = null) {
+function holed(params, uni, world = null) {
   const mat = new THREE.MeshLambertMaterial(params);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uVibrance = worldUniforms.uVibrance;
@@ -33,11 +34,12 @@ function holed(params, uni, sea = null) {
         float range = distance((modelMatrix * vec4(position, 1.0)).xz, uHole.xy);
         transformed.y -= 5.0 * (1.0 - smoothstep(uHole.z, uHole.z + 16.0, range));`);
     }
-    if (sea !== null) {
-      sh.uniforms.uRelief = worldUniforms.uCloudNoise;
-      sh.uniforms.uSea = { value: sea };
+    if (world !== null) {
+      sh.uniforms.uCloudNoise = worldUniforms.uCloudNoise;
+      sh.uniforms.uSea = worldUniforms.uSea;
+      sh.uniforms.uSnowLine = worldUniforms.uSnowLine;
       sh.vertexShader = 'varying float vIncline;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvIncline = normal.y;');
-      sh.fragmentShader = 'varying float vIncline; uniform float uSea; uniform sampler2D uRelief;\n' + sh.fragmentShader;
+      sh.fragmentShader = 'varying float vIncline;\n' + alpineColour + sh.fragmentShader;
     }
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vFarPos;\nuniform vec3 uHole;\nuniform vec3 uSq;\nuniform float uSnowCover, uVibrance;')
@@ -46,12 +48,12 @@ if (distance(vFarPos.xz, uHole.xy) < uHole.z) discard;
 if (abs(vFarPos.x - uSq.x) < uSq.z && abs(vFarPos.z - uSq.y) < uSq.z) discard;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${params.vertexColors ? 'diffuseColor.rgb = pow(diffuseColor.rgb, vec3(2.2));    // the worker\'s colours are sRGB' : ''}
-${sea !== null ? alpineColour : ''}
+${world !== null ? 'diffuseColor.rgb = ridgeColour(diffuseColor.rgb, vFarPos, vIncline);' : ''}
 float foliage = smoothstep(.008, .09, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
 diffuseColor.rgb *= 1. + vec3(.36, .83, -.31) * (uVibrance - 1.) * foliage;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), uSnowCover * 0.8);`);
   };
-  mat.customProgramCacheKey = () => sea !== null ? 'faralpine' : 'farland' + (params.vertexColors ? 'v' : '');
+  mat.customProgramCacheKey = () => world !== null ? 'faralpine' : 'farland' + (params.vertexColors ? 'v' : '');
   return mat;
 }
 
@@ -106,7 +108,7 @@ export class FarTerrain {
     this._q = this.quality;
     this.levels = LEVELS[this._q].map((L, i) => {
       const uni = { hole: { value: new THREE.Vector3(0, 0, 0) }, sq: { value: new THREE.Vector3(0, 0, -1) } };
-      return { ...L, i, uni, mat: holed({ vertexColors: true }, uni, isUltra(this._q) && this.world.format >= 5 ? this.world.sea : null), mesh: null, cx: null, cz: null, pending: false, index: null };
+      return { ...L, i, uni, mat: holed({ vertexColors: true }, uni, isUltra(this._q) && this.world.format >= 5 ? this.world : null), mesh: null, cx: null, cz: null, pending: false, index: null };
     });
   }
 

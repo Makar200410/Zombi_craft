@@ -191,7 +191,7 @@ export class Player extends Entity {
     this.buildBlock = B.PLANKS;
     this.cooldowns = {}; this._cdUntil = {};
     this.revive();
-    const sp = this.findSpawn();
+    const sp = this.findSpawn(true);
     this.position.copy(sp);
     this.velocity.set(0, 0, 0);
     // face the village center
@@ -214,10 +214,16 @@ export class Player extends Entity {
   }
 
   /** Walkable spot next to the town hall (or the map center). */
-  findSpawn() {
+  findSpawn(initial = false) {
     const g = this.game, w = g.world, v = g.village;
     if (v?.netSpawn) return v.netSpawn.clone();          // a joined network game: where the host put us
     const th = v?.townHall;
+    // Start on the village road with a clear view of the hall and the skyline.
+    if (initial && th?.door && !v.mirror) {
+      const x = Math.floor(th.door.x), z = Math.floor(th.door.z) + 9;
+      if (w.getBlock(x, th.y, z) === B.PATH && w.isWalkable(x, th.y + 1, z))
+        return new THREE.Vector3(x + .5, th.y + 1, z + .5);
+    }
     let cx = w.homeX ?? w.size / 2, cz = w.homeZ ?? w.size / 2;
     if (th) {
       cx = th.center?.x ?? th.x ?? cx; cz = th.center?.z ?? th.z ?? cz;

@@ -9,7 +9,7 @@ const pool = [];       // 9 × {blocks, light} full-height arrays, reused for ev
 onmessage = (e) => {
   const m = e.data;
   if (m.t === 'init') {
-    W = { size: m.size, height: m.height, chunksX: m.chunksX, cols: {}, lcols: {} };
+    W = { size: m.size, height: m.height, sea: m.sea, chunksX: m.chunksX, cols: {}, lcols: {} };
     const uvs = m.uvs;
     atlas = { uv: (name) => uvs[name] || uvs.stone };
     for (let i = 0; i < 9; i++) pool.push({ blocks: new Uint8Array(256 * m.height), light: new Uint8Array(256 * m.height) });

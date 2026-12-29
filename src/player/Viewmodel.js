@@ -191,6 +191,13 @@ export class Viewmodel {
     this.height = want > this.height ? Math.min(want, this.height + dt * 8) : Math.max(want, this.height - dt * 8);
     if (this.pending !== undefined && this.height <= 0) this._apply(this.pending);
     const equip = 1 - this.height;
+    // Match the terrain even when the preset changes while this block stays equipped.
+    const solid = this.game.chunkRenderer?.materials.solid;
+    if (this.blockMat && this.mesh?.material === this.blockMat && solid && this.blockMat.map !== solid.map) {
+      this.blockMat.map = solid.map;
+      this.blockMat.normalMap = solid.normalMap;
+      this.blockMat.needsUpdate = true;
+    }
     // lighting from the world at the player's eye (caves are dark, torches warm)
     if (st.light) {
       const { s, b } = st.light;
