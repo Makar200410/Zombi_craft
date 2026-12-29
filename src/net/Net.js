@@ -453,18 +453,19 @@ export class Net {
     const g = this.game, V = g.village;
     if (!V) return;
     const vil = (vid) => V.villagers.find(v => v.id === vid && !v.dead) || null;
+    let notice = null;
     this._toastTo = id;
     try {
       switch (d.op) {
-        case 'place': if (V.placeBuilding(String(d.type), +d.x, +d.z, (d.rot | 0) & 3)) g.bus.emit('toast', { text: `${p.playerName} заложил(а): ${V.buildings[V.buildings.length - 1]?.def?.name || 'здание'}`, kind: 'info' }); break;
-        case 'demolish': { const b = V.byId.get(d.id); if (b) V.demolish(b); break; }
-        case 'upgrade': { const b = V.byId.get(d.id); if (b) V.startUpgrade(b); break; }
+        case 'place': if (V.placeBuilding(String(d.type), +d.x, +d.z, (d.rot | 0) & 3)) notice = `${p.playerName} заложил(а): ${V.buildings[V.buildings.length - 1]?.def?.name || 'здание'}`; break;
+        case 'demolish': { const b = V.byId.get(d.id); if (b && V.demolish(b)) notice = `${p.playerName} снес(ла) здание`; break; }
+        case 'upgrade': { const b = V.byId.get(d.id); if (b && V.startUpgrade(b)) notice = `${p.playerName} начал(а) улучшение здания`; break; }
         case 'assign': { const v = vil(d.v); if (v) V.assign(v, d.b != null ? V.byId.get(d.b) || null : null, d.job || null); break; }
         case 'setjob': { const v = vil(d.v); if (v) V.setJob(v, d.job); break; }
         case 'builders': V.setBuilderCount(d.n | 0); break;
         case 'trade': V.exchange(String(d.give), String(d.get), d.n | 0); break;
         case 'auto': V.autoAssign(d.only != null ? V.byId.get(d.only) || null : null); break;
-        case 'research': if (!g.research?.start(d.id)) g.bus.emit('toast', { text: g.research?.blockReason?.(d.id) || 'Исследование недоступно', kind: 'bad' }); else g.bus.emit('toast', { text: `${p.playerName} начал(а) исследование`, kind: 'info' }); break;
+        case 'research': if (!g.research?.start(d.id)) g.bus.emit('toast', { text: g.research?.blockReason?.(d.id) || 'Исследование недоступно', kind: 'bad' }); else notice = `${p.playerName} начал(а) исследование`; break;
         case 'rcancel': g.research?.cancel(); break;
         case 'dip': {
           // a hero speaks for the host's village too
@@ -481,12 +482,21 @@ export class Net {
           else if (d.act === 'answer') R?.answer(d.id | 0, !!d.yes, 'host');
           break;
         }
-        case 'age': advanceAge(g); break;
-        case 'wave': if (!g.waves?.startWaveNow()) g.bus.emit('toast', { text: 'Сейчас волну не вызвать', kind: 'bad' }); break;
+        case 'age': if (advanceAge(g)) notice = `${p.playerName} перевёл(а) деревню в новую эпоху`; break;
+        case 'wave': if (g.waves?.startWaveNow()) notice = `${p.playerName} призвал(а) волну нежити`; else g.bus.emit('toast', { text: 'Сейчас волну не вызвать', kind: 'bad' }); break;
       }
     } catch (e) { console.error('village order failed', d.op, e); }
     finally { this._toastTo = null; }
+    if (notice) g.bus.emit('toast', { text: notice, kind: 'info', share: true });
     this._sendVillage();
+  }
+
+  /** Stable, small roster shared with browser clients so a co-op party can see who is present. */
+  _partyRoster() {
+    return [
+      { name: 'Хозяин', role: 'host' },
+      ...[...(this.players?.values() || [])].map(p => ({ name: p.playerName, role: p.role, town: p.role === 'rival' ? p.town : null })),
+    ];
   }
 
   _hostTick() {
@@ -502,7 +512,7 @@ export class Net {
     this._pvFigures();
     const st = g.state;
     this._resT = (this._resT || 0) + 1;
-    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])] };
+    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])], party: this._partyRoster() };
     if (this._resT % 5 === 0) base.res = st.resources;
     // everybody: host + joined players
     const heroes = [];
@@ -780,6 +790,10 @@ export class Net {
     if (!newer(m.seq, this._lastSnap)) return;
     this._lastSnap = m.seq;
     const g = this.game, st = g.state;
+    if (Array.isArray(m.party)) {
+      const next = m.party.filter(member => member && typeof member.name === 'string').map(member => ({ name: member.name, role: member.role, town: member.town ?? null }));
+      if (JSON.stringify(next) !== JSON.stringify(this.party || [])) { this.party = next; g.bus.emit('net:changed', {}); }
+    }
     // a ruler's village keeps its own clock (its nights start its waves), set right only when it drifts
     if (!this.ownVillage || Math.abs(st.timeOfDay - m.tod) > 0.01) {
       if (this.ownVillage && st.timeOfDay < 0.78 && m.tod >= 0.78 && m.tod - st.timeOfDay < 0.3) { st.timeOfDay = m.tod; g.bus.emit('time:dusk', { day: st.day }); }
