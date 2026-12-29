@@ -42,3 +42,18 @@ test('tufts require daylight and air above the grass, including across the secti
   assert.equal(flowers.sky, true);
   assert.ok(flowers.plants.index.length > mesh(world, 1, {}).plants.index.length);
 });
+
+test('ultra canopy sprigs are deterministic, cosmetic and bounded', () => {
+  const world = new World({}, { size: CHUNK, height: SECTION * 2 });
+  for (let z = 3; z < 12; z++) for (let x = 3; x < 12; x++) world.rawSet(x, 6, z, B.LEAVES);
+  world.lcols[0].fill(0xF0);
+  const before = world.cols[0].slice();
+  const base = mesh(world, 0, { ultra: true, leafDetail: 0 });
+  const detailed = mesh(world, 0, { ultra: true, leafDetail: 2 });
+  assert.ok(detailed.plants?.index.length > 0);
+  assert.equal(base.plants, null);
+  assert.deepEqual(detailed.solid.position, base.solid.position);
+  assert.deepEqual(detailed, mesh(world, 0, { ultra: true, leafDetail: 2 }));
+  assert.deepEqual(world.cols[0], before);
+  assert.ok(detailed.plants.index.length <= 81 * 24);
+});

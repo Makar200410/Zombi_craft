@@ -1,27 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isUltra, nextScale, pixelRatio, viewChunks } from './quality.js';
-import { HAZE } from './FarTerrain.js';
+import { QUALITY, QUALITY_LEVELS, isUltra, viewChunks, pixelRatioFor, nextRenderScale } from './quality.js';
+import { HORIZON_LEVELS, HAZE, colorByte } from './farDetail.js';
 
-test('both Ultra modes use HD graphics with separate desktop horizons and mobile bounds', () => {
-  for (const [q, radius, horizon] of [['ultra',16,6144], ['ultra_plus',20,8192]]) {
-    assert.ok(isUltra(q));
-    assert.equal(viewChunks(q, 0, false), radius);
-    assert.equal(viewChunks(q, 0, true), 10);
-    assert.equal(HAZE[q], horizon);
-    assert.ok(pixelRatio(q, 2560, 1440, 2, true) ** 2 * 2560 * 1440 <= 2600001);
-  }
-  assert.equal(isUltra('high'), false);
-  assert.equal(pixelRatio('ultra_plus', 1920, 1080, 1, false), 1.25);
-  assert.equal(pixelRatio('ultra', 1920, 1080, 1, false), 1);
+test('two ultra presets share advanced graphics and have bounded real chunks', () => {
+  assert.equal(QUALITY_LEVELS.at(-1), 'ultraHigh');
+  assert.ok(isUltra('ultra') && isUltra('ultraHigh') && !isUltra('high'));
+  assert.ok(QUALITY.ultraHigh.chunks > QUALITY.ultra.chunks);
+  assert.equal(viewChunks('ultraHigh', 0, true), 10);
+  assert.equal(viewChunks('ultraHigh', 100, false), 20);
 });
-
-test('dynamic resolution respects an FPS cap and waits before restoring clarity', () => {
-  assert.equal(nextScale(1, 29, 30, 1), 1);
-  assert.equal(nextScale(1, 24, 60, 0), .9);
-  assert.equal(nextScale(.65, 15, 60, 0), .65);
-  assert.equal(nextScale(.8, 60, 60, 1), .8);
-  assert.ok(nextScale(.8, 60, 60, 2) > .8);
-  const native = pixelRatio('ultra_plus', 3840, 2160, 2, false, 1);
-  assert.equal(pixelRatio('ultra_plus', 3840, 2160, 2, false, .8), native * .8);
+test('extended horizon has enough coverage even before moving to a new grid centre', () => {
+  assert.equal(HAZE.ultra, 3 * 2048);
+  for (const q of ['ultra', 'ultraHigh']) {
+    const outer = HORIZON_LEVELS[q].at(-1);
+    assert.equal(HORIZON_LEVELS[q].length, 4);
+    assert.ok(outer.step * outer.n / 2 * .78 > HAZE[q] + 100);
+  }
+});
+test('automatic resolution caps pixel count and can recover without changing presets', () => {
+  const pr = pixelRatioFor('ultraHigh', 2, 3840, 2160, false);
+  assert.ok(pr * pr * 3840 * 2160 <= 11000000.1);
+  assert.ok(pixelRatioFor('ultraHigh', 1, 1920, 1080, false) > pixelRatioFor('ultra', 1, 1920, 1080, false));
+  const lower = nextRenderScale(1, 30, 60);
+  assert.equal(lower, .9);
+  assert.ok(pixelRatioFor('ultraHigh', 2, 3840, 2160, false, lower) < pr);
+  assert.equal(nextRenderScale(lower, 60, 60, 1), lower);
+  assert.equal(nextRenderScale(lower, 60, 60, 2), .95);
+  assert.equal(pixelRatioFor('ultraHigh', 1, 1920, 1080, false), 1.4);
+  assert.equal(nextRenderScale(.55, 10, 60), .55);
+  assert.equal(nextRenderScale(1, 30, 30), 1);
+});
+test('bright snow and dark tones are saturated, never wrapped by Uint8 storage', () => {
+  assert.equal(colorByte(269), 255);
+  assert.equal(colorByte(-8), 0);
+  assert.equal(colorByte(128.6), 129);
 });

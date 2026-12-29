@@ -1,3 +1,4 @@
+import { colorByte } from '../render/farDetail.js';
 import { isUltra } from '../render/quality.js';
 // Far terrain (the land beyond the loaded chunks): samples the generator's height and biome on a coarse grid
 // around a centre and turns it into a coloured heightmap mesh (positions, colours, normals). Runs in its own
@@ -18,7 +19,7 @@ const LEAVES = { 1: C(0x3c6e2b), 5: C(0x6c9a45), 2: C(0x32563a), 8: C(0x4a6339),
 const BLIGHT = C(0x8c8466), WATER = C(0x3d6fbf), DEEP = C(0x1f3f80), STONE = C(0x8a8a8a);
 
 /** Shown height (top of the surface, tree tops in forests) and colour of the column at x, z. */
-function sample(x, z, out) {
+function sample(x, z, out, hasTreeSprites) {
   const c = gen.column(x, z), h = c.h, b = c.b;
   let y = h + 1, col;
   out[4] = 0;
@@ -37,7 +38,7 @@ function sample(x, z, out) {
     const k = dense * (0.75 + 0.25 * hash2(x >> 2, z >> 2, 911));
     const L = LEAVES[b];
     col = [col[0] + (L[0] - col[0]) * k, col[1] + (L[1] - col[1]) * k, col[2] + (L[2] - col[2]) * k];
-    if (w.format >= 5) {
+    if (w.format >= 5 || w.format >= 3 && hasTreeSprites) {
       // Signed height distinguishes conifers from broadleaf crowns.
       const pine = b === 2 || b === 9;
       if (hash2(x, z, 817) < dense * .36) out[4] = (pine ? 1 : -1) * (5 + hash2(x, z, 318) * 4);
@@ -71,12 +72,12 @@ onmessage = (e) => {
     } else if (cx + dx !== x || cz + dz !== z) {
       // Never smear a boundary mountain across the sky outside the map.
       s[0] = DEEP[0]; s[1] = DEEP[1]; s[2] = DEEP[2]; s[3] = sea; s[4] = 0;
-    } else sample(x, z, s);
+    } else sample(x, z, s, isUltra(m.id) && step <= 8);
     row.set(s, (j * N1 + i) * 5);
     if (isUltra(m.id) && step <= 8 && s[4]) forest.push(dx, s[3] - m.drop - 2.4, dz, s[4]);
     const v = (j * N1 + i) * 3;
     pos[v] = dx; pos[v + 1] = s[3] - m.drop; pos[v + 2] = dz;
-    for (let k = 0; k < 3; k++) col[v + k] = Math.min(255, s[k]);
+    for (let k = 0; k < 3; k++) col[v + k] = colorByte(s[k]);
   }
   for (let j = 0; j < N1; j++) for (let i = 0; i < N1; i++) {
     const y = (a, b) => pos[(Math.max(0, Math.min(n, b)) * N1 + Math.max(0, Math.min(n, a))) * 3 + 1];

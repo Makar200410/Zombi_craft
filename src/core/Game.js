@@ -16,7 +16,7 @@ import { Net } from '../net/Net.js';
 import { EventBus } from './events.js';
 import { GameState } from './state.js';
 import { World, WORLD_FORMATS, WORLD_FORMAT } from '../world/World.js';
-import { QUALITY_LEVELS, nextScale } from '../render/quality.js';
+import { QUALITY_LEVELS, nextRenderScale } from '../render/quality.js';
 import { Renderer } from '../render/Renderer.js';
 import { FarTerrain } from '../render/FarTerrain.js';
 import { ChunkRenderer } from '../render/ChunkRenderer.js';
@@ -214,9 +214,9 @@ export class Game {
     const fps = a.n / a.t;
     a.t = 0; a.n = 0;
     const cap = this.settings?.fpsCap || 60;
-    a.good = fps >= Math.min(cap, 60) * .93 ? a.good + 1 : 0;
+    a.good = fps >= Math.min(cap, 60) * .96 ? a.good + 1 : 0;
     const r = this.renderer;
-    const scale = auto ? nextScale(r.renderScale, fps, cap, a.good) : r.renderScale;
+    const scale = auto ? nextRenderScale(r.renderScale, fps, cap, a.good) : r.renderScale;
     if (scale !== r.renderScale) {
       r.renderScale = scale;
       r.resize();

@@ -28,7 +28,7 @@ const STOP_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchs
 export class UI {
   constructor(game) {
     this.game = game;
-    this.settings = { autoResolution: true, vibrance: 1, sensitivity: 1, showFps: false, fpsCap: game.isTouch ? 60 : 0 };
+    this.settings = { autoResolution: true, saturation: 1, sensitivity: 1, showFps: false, fpsCap: game.isTouch ? 60 : 0 };
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}')); } catch (e) { /* ignore */ }
     game.settings = this.settings;
 

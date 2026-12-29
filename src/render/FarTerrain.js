@@ -9,21 +9,8 @@ import { alpineColour, distantTrees } from './alpine.js';
 import { worldUniforms } from './chunkMaterials.js';
 import { BUILDING_TYPES } from '../village/buildings.js';
 
-const LEVELS = {
-  // The far grid still covers 6144 blocks when snapped and off-centre.
-  // Keep all four rings below the previous two-ring geometry budget.
-  ultra: [
-    { step: 2, n: 200, drop: 0.7 }, { step: 8, n: 148, drop: 1.6 },
-    { step: 28, n: 144, drop: 3 }, { step: 96, n: 176, drop: 5 },
-  ],
-  ultra_plus: [
-    { step: 2, n: 224, drop: 0.7 }, { step: 6, n: 232, drop: 1.4 },
-    { step: 24, n: 184, drop: 3 }, { step: 96, n: 224, drop: 5 },
-  ],
-  high: [{ step: 4, n: 192, drop: 0.7 }, { step: 16, n: 192, drop: 3 }],
-  medium: [{ step: 6, n: 128, drop: 0.8 }, { step: 24, n: 128, drop: 3.5 }],
-};
-export const HAZE = { ultra_plus: 8192, ultra: 6144, high: 1500, medium: 1100 };       // how far the haze lets you see when the horizon is drawn
+import { HORIZON_LEVELS as LEVELS, HAZE } from './farDetail.js';
+export { HAZE };
 
 const WALLS = [0x8a6a45, 0x8a6a45, 0x9a958c, 0x9a958c, 0xa45c45, 0xa45c45, 0xbdbab2, 0xcfd3d8, 0xd8dde4, 0xe2e8ee];
 
@@ -221,7 +208,7 @@ export class FarTerrain {
     let inner = null;
     for (const l of this.levels) {
       l.uni.hole.value.set(cam.x, cam.z, hole);
-      if (inner) l.uni.sq.value.set(inner.cx, inner.cz, inner.step * inner.n / 2 - l.step * 1.5);
+      if (inner) l.uni.sq.value.set(inner.cx, inner.cz, Math.max(0, inner.step * inner.n / 2 - l.step * 1.5));
       else l.uni.sq.value.set(0, 0, -1);
       if (l.mesh) inner = l;
     }

@@ -330,7 +330,7 @@ export class Menus {
     let distance;
     const renderQ = () => {
       if (distance) updateDistance();
-      note.textContent = g.quality === 'ultra_plus'
+      note.textContent = g.quality === 'ultraHigh'
         ? 'Для мощных ПК. Горизонт до 8 192 блоков, детальные кроны до 128 блоков и сглаживание в повышенном разрешении.'
         : g.quality === 'ultra'
           ? 'Горизонт до 6 144 блоков в ясную погоду. Рельефные текстуры, отражения воды и объёмные лучи света.'
@@ -394,7 +394,7 @@ export class Menus {
       note,
       h('div.zc-view-range', distance, auto),
       h('div.zc-slider', h('span.zc-slider-lbl', 'Авторазрешение'), adaptive),
-      slider('Насыщенность', ui.settings.vibrance, 1, 2.4, .05, v => { ui.settings.vibrance = v; ui.saveSettings(); }),
+      slider('Насыщенность', ui.settings.saturation, .8, 2.4, .05, v => { ui.settings.saturation = v; ui.saveSettings(); }),
       slider('Чувствительность', ui.settings.sensitivity, 0.2, 3, 0.05, (v) => { ui.settings.sensitivity = v; ui.saveSettings(); }, (v) => v.toFixed(2) + '×'),
       slider('Общая громкость', vol.master, 0, 1, 0.01, (v) => g.audio?.setMasterVolume?.(v)),
       slider('Музыка', vol.music, 0, 1, 0.01, (v) => g.audio?.setMusicVolume?.(v)),

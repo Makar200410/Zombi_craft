@@ -128,7 +128,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       // Break up repeating grass tiles. Noise in world coordinates groups the short tufts
       // across chunk seams, without adding any plants to the world's block data.
       let turn = foliage ? Math.floor(hash2(x, z, y * 71 + f) * 4) : 0;
-      if (foliage && nb === B.AIR) trees.edge(id, x, y, z, f, F.n, lightAt(nx, ny, nz), lift);
+      if (foliage && opts.leafDetail !== 0 && nb === B.AIR) trees.edge(id, x, y, z, f, F.n, lightAt(nx, ny, nz), lift);
       if (ultra && f === 2 && (id === B.GRASS || id === B.DRY_GRASS || id === B.JUNGLE_GRASS)) {
         turn = Math.floor(hash2(x, z, 5621) * 4);
         if (detailed && nb === B.AIR && ny < HEIGHT && (lightAt(x, ny, z) >> 4) >= 14) {
@@ -183,6 +183,20 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       const flip = aoArr[0] + aoArr[2] < aoArr[1] + aoArr[3];
       const bucket = isLava ? solid : isLiquid ? water : render === 3 ? glass : solid;   // lava is opaque and glows
       bucket.quad(P, F.n, UV, L, flip);
+    }
+    // Cosmetic branch-tip clusters at the outside of a canopy. No world data,
+    // collision, harvesting or chunk generation changes. One bounded cluster per leaf cell.
+    if (foliage && opts.leafDetail === 2 && hash2(x + y * 11, z, 938) < .36) {
+      const dirs = [[1,0], [0,1], [-1,0], [0,-1]];
+      const start = Math.floor(hash2(x + y * 17, z, 891) * 4);
+      for (let side = 0; side < 4; side++) {
+        const [dx, dz] = dirs[(start + side) & 3];
+        const ax = x + dx, az = z + dz;
+        if (get(ax, y, az) !== B.AIR || (lightAt(ax, y, az) >> 4) < 9) continue;
+        const v = hash2(x, z + y * 13, 197), r = .18 + .11 * v, h = .42 + .22 * v;
+        addCross(x + .5 + dx * .50, y + .16 + v * .16, z + .5 + dz * .50, r, r * .8, h, uvOf(def.tiles.side), lightAt(ax, y, az));
+        break;
+      }
     }
   }
 

@@ -63,7 +63,7 @@ export class ChunkRenderer {
     const cam = this.game.camera.position;
     const d2 = this.game.running ? hdist(cx, cz, cam.x, cam.z) : hdist(cx, cz, this.world.homeX, this.world.homeZ);
     const details = !ultra || d2 < QUALITY[this.game.quality].detailRadius ** 2;
-    return { ultra, details, fancyLeaves: !lowDetail && details, lowDetail };
+    return { ultra, details, leafDetail: this.game.quality === 'ultraHigh' ? 2 : 1, fancyLeaves: !lowDetail && details, lowDetail };
   }
   /** Lowest surface in a chunk: sections well below it are underground. */
   minSurface(cx, cz) {

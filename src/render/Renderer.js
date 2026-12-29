@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { AirLightPass } from './AirLightPass.js';
 import { CHUNK } from '../world/World.js';
-import { QUALITY, isUltra, viewChunks, pixelRatio } from './quality.js';
+import { QUALITY, isUltra, viewChunks, pixelRatioFor } from './quality.js';
 import { Sky } from './Sky.js';
 import { HAZE } from './FarTerrain.js';
 import { worldUniforms } from './chunkMaterials.js';
@@ -148,7 +148,7 @@ export class Renderer {
     // so a missed resize event can never leave it stuck at an old, narrower width
     const el = this.renderer.domElement;
     const W = Math.max(1, Math.round(el.clientWidth || innerWidth)), H = Math.max(1, Math.round(el.clientHeight || innerHeight));
-    const pr = pixelRatio(q, W, H, dpr, touch, this.renderScale);
+    const pr = pixelRatioFor(q, dpr, W, H, touch, this.renderScale);
     this._dpr = dpr;
     this._size = W + 'x' + H + '@' + pr;
     this.renderer.setPixelRatio(pr);
@@ -292,7 +292,7 @@ export class Renderer {
     this.scene.fog.far = far;
     const camFar = ft?.active ? HAZE[ft.quality] + 100 : 800;
     if (this.camera.far !== camFar) { this.camera.far = camFar; this.camera.updateProjectionMatrix(); }
-    worldUniforms.uVibrance.value = this.game.settings?.vibrance ?? 1;
+    worldUniforms.uVibrance.value = THREE.MathUtils.clamp(Number(this.game.settings?.saturation) || 1, .8, 2.4);
     worldUniforms.uSkyLight.value = 1 - night * 0.7;
     worldUniforms.uBlockLightStrength.value = 1.1 + night * 0.6;
     this.renderer.toneMappingExposure = 1.0 + night * 0.25;

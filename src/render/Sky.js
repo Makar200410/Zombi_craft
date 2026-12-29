@@ -108,7 +108,7 @@ export class Sky {
     this.ultra = isUltra(quality);
     if (this.ultra && !this.atmosphere) this.atmosphere = createAtmosphere(this.uniforms);
     if (this.ultra) {
-      const steps = quality === 'ultra_plus' ? 10 : 6;
+      const steps = quality === 'ultraHigh' ? 10 : 6;
       if (this.atmosphere.defines.CLOUD_STEPS !== steps) {
         this.atmosphere.defines.CLOUD_STEPS = steps;
         this.atmosphere.needsUpdate = true;
