@@ -1992,6 +1992,30 @@ function casingFrame(p, r) {
   for (let i = 0; i < 32; i++) for (const [x, y] of [[i, 0], [i, 1], [i, 30], [i, 31], [0, i], [1, i], [30, i], [31, i]]) p.set(x, y, BRASS[(x === 0 || y === 0) ? 4 : (x === 31 || y === 31) ? 1 : 2]);
   for (const [x, y] of [[3, 3], [28, 3], [3, 28], [28, 28]]) { p.set(x, y, BRASS[5]); p.set(x + 1, y + 1, BRASS[1]); }
 }
+// Brass bezels, glazed sight glasses, barred fireboxes and a toothed cutting head.
+for (const tile of ['pump_side', 'washer_side', 'kiln_side', 'steel_furnace_side', 'vein_miner_side']) {
+  GEN[tile] = (p, r) => {
+    casingFrame(p, r);
+    const hot = tile === 'kiln_side' || tile === 'steel_furnace_side';
+    const glow = hexes(['#4f1e19', '#b93b14', '#fc801d', '#ffdb54', '#fff5bd']);
+    const water = hexes(['#112433', '#174965', '#1c81a7', '#38ccd9', '#a0f3ec']);
+    for (let y = 4; y < 28; y++) for (let x = 4; x < 28; x++) {
+      const u = x - 15.5, v = y - 15.5, d = Math.hypot(u, v);
+      const angle = Math.atan2(v, u), edge = hot ? Math.max(Math.abs(u), Math.abs(v)*1.25) : d;
+      if (edge > 11) continue;
+      let c = BRASS[u+v < -3 ? 3 : 1];
+      if (edge < 9) {
+        c = P.iron[0];
+        if (hot && v > -3 + 2*Math.sin(x*2) && (x % 5) > 0) {
+          c = glow[Math.min(4, Math.floor((v+5)*.24 + r() + (tile === 'kiln_side' ? 0 : 1)))];
+        } else if (tile === 'pump_side' && d < 3.3 + 2.7 * (1 + Math.cos(angle*4 + d*.36))) c = water[d < 3 ? 4 : 2];
+        else if (tile === 'washer_side' && v > Math.sin(x*.7)) c = water[v < 2 ? 4 : y%3 === 0 ? 2 : 1];
+        else if (tile === 'vein_miner_side' && d < 7 + 1.6*Math.sin(angle*10)) c = d < 3 ? BRASS[3] : P.iron[u < v ? 3 : 6];
+      }
+      p.set(x,y,c);
+    }
+  };
+}
 GEN.casing_side = (p, r) => casingFrame(p, r);
 GEN.casing_top = (p, r) => { casingFrame(p, r); for (let x = 12; x < 20; x++) for (let y = 12; y < 20; y++) p.set(x, y, Math.hypot(x - 15.5, y - 15.5) < 3 ? BRASS[1] : hex('#3a3c3e')); };
 // shaft: an iron axle through the middle of the cell; cogwheel: a wooden gear with brass teeth (cutout tiles)

@@ -74,6 +74,7 @@ export class Crafting {
     this.game = game;
     this.owned = new Set(STARTING_ITEMS);
     this.queue = [];          // smelting jobs: {id, left, total}
+    this._resetAuto();
     this._stationCache = { t: -1, set: null };
   }
   init() {
@@ -82,7 +83,7 @@ export class Crafting {
       if (loaded && !this._loadedOwned) for (const id in ITEMS) { const r = ITEMS[id].research; if ((r && this.game.state.researchDone.has(r)) || this.game.state.unlockedItems?.has(id)) this.owned.add(id); }
     });
   }
-  onNewGame() { this.owned = new Set(STARTING_ITEMS); this.queue = []; this._loadedOwned = true; this._tips = 0; this._tipT = 40; }
+  onNewGame() { this._resetAuto(); this.owned = new Set(STARTING_ITEMS); this.queue = []; this._loadedOwned = true; this._tips = 0; this._tipT = 40; }
 
   owns(itemId) {
     const it = ITEMS[itemId];
@@ -172,13 +173,64 @@ export class Crafting {
     if (free >= 0) p.hotbar[free] = itemId; else if (p.hotbar.length < 9) p.hotbar.push(itemId);
     this.game.bus.emit('hotbar:changed', {});
   }
+  _resetAuto() {
+    this.auto = new Map();
+    this.autoJob = null;
+    this.poll = 0;
+  }
+  setAuto(id, target) {
+    const r = RECIPES.find(r => r.id === id);
+    if (!r || this.game.net?.isClient) return;
+    if (target > 0) this.auto.set(id, r.kind === 'item' ? 1 : Math.min(999, Math.ceil(target)));
+    else this.auto.delete(id);
+    if (this.autoJob?.id === id) this.autoJob = null;
+    this.poll = 0;
+    this.game.bus.emit('craft:changed', {});
+  }
+  _needed(r) {
+    if (!this.auto.has(r.id) || !this.check(r).ok) return false;
+    if (r.kind === 'item') return true;
+    const st = this.game.state, [key, count] = Object.entries(r.out)[0];
+    const have = st.resources[key] || 0;
+    return have < this.auto.get(r.id) && have + count - (r.in[key] || 0) <= st.getCap(key);
+  }
+  _autoCraft(dt) {
+    if (!this.auto.size || this.game.net?.isClient) return;
+    // One batch at a time. Manual jobs take the furnace first. No material
+    // reservation: commit only at completion after rechecking stock and space.
+    if (this.autoJob) {
+      const job = this.autoJob;
+      job.left -= dt;
+      if (job.left > 0) return;
+      this.autoJob = null;
+      const r = RECIPES.find(r => r.id === job.id);
+      if (r && this._needed(r) && this.game.state.spend(r.in)) this.game.state.addAll(r.out);
+      this.game.bus.emit('craft:changed', {});
+    }
+    this.poll -= dt;
+    if (this.poll > 0) return;
+    this.poll = .75;
+    for (const [id, target] of this.auto) {
+      const r = RECIPES.find(r => r.id === id);
+      if (!r || (r.kind === 'item' && this.owns(r.item))) { this.auto.delete(id); continue; }
+      if (!this._needed(r)) continue;
+      this.auto.delete(id);
+      if (r.kind === 'item') this.craft(id);
+      else {
+        this.auto.set(id, target);   // rotate queued recipes fairly
+        this.autoJob = { id, total: r.time, left: r.time };
+        this.game.bus.emit('craft:changed', {});
+      }
+      return;
+    }
+  }
   update(dt) {
     // early-game tips about ore & crafting (new games only)
     if (this._tipT > 0 && (this._tipT -= dt) <= 0 && this._tips < TIPS.length) {
       this.game.bus.emit('toast', { text: TIPS[this._tips++], kind: 'info' });
       this._tipT = this._tips < TIPS.length ? 45 : 0;
     }
-    if (!this.queue.length) return;
+    if (!this.queue.length) { this._autoCraft(dt); return; }
     const j = this.queue[0];
     j.left -= dt;
     if (j.left <= 0) {
@@ -192,11 +244,14 @@ export class Crafting {
       this.game.bus.emit('craft:changed', {});
     }
   }
-  serialize() { return { owned: [...this.owned], queue: this.queue }; }
+  serialize() { return { owned: [...this.owned], queue: this.queue, auto: [...this.auto], autoJob: this.autoJob }; }
   deserialize(o) {
     if (!o) return;
     this.owned = new Set([...STARTING_ITEMS, ...(o.owned || [])]);
     this.queue = o.queue || [];
+    this._resetAuto();
+    for (const [id, target] of o.auto || []) if (Number.isFinite(target) && target > 0 && RECIPES.some(r => r.id === id)) this.auto.set(id, target);
+    if (o.autoJob && this.auto.has(o.autoJob.id) && Number.isFinite(o.autoJob.left)) this.autoJob = o.autoJob;
     this._loadedOwned = true;
   }
 }

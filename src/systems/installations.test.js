@@ -126,3 +126,66 @@ test('full warehouse pauses an entire ore drop, resumes on room, and protects bu
   assert.equal(w.getBlock(7,16,8), B.PLANKS);
   assert.equal(w.getBlock(8,15,8), B.STONE);
 });
+
+test('washing line requires connected water intake, pauses at capacity and consumes only a full batch', () => {
+  const g = game(), w = g.world, r = g.state.resources, washer = INSTALLATIONS[3];
+  w.rawSet(7,16,6,B.WATER);
+  w.rawSet(9,16,6,B.WATER);
+  assert.match(assemble(g,washer,hit), /Насос/);
+  w.rawSet(8,16,6,B.WATER);
+  assert.equal(assemble(g,washer,hit), '');
+  r.stone = 16;
+  r.iron_ore = 0;
+  run(g, 12);
+  assert.equal(r.iron_ore, 1);
+  assert.equal(r.stone, 8);
+  w.rawSet(8,16,6,B.AIR);
+  run(g, 16);
+  assert.equal(r.stone, 8);
+  w.rawSet(8,16,6,B.WATER);
+  g.state.capProvider = () => 1;
+  run(g, 14);
+  assert.equal(r.stone, 8);
+  r.iron_ore = 0;
+  run(g, 14);
+  assert.equal(r.stone, 0);
+  assert.equal(r.iron_ore, 1);
+});
+
+test('steel workshop starts on one coal, processes wood and ore, and stops at empty input', () => {
+  const g = game(), r = g.state.resources;
+  assert.equal(assemble(g,INSTALLATIONS[4],hit), '');
+  Object.assign(r, { wood: 4, coal: 1, iron: 0, iron_ore: 2, steel: 0 });
+  run(g, 20);
+  assert.equal(g.kinetics.nets[0].stress, 14);
+  assert.equal(r.steel, 1);
+  assert.equal(r.iron_ore + r.coal + r.wood, 0);
+  r.iron = 0; // Discard any bonus iron rolled by the crusher.
+  r.coal = 4;
+  run(g, 30);
+  assert.equal(r.coal, 4);
+  assert.equal(g.kinetics.nets[0].rpm, 0);
+});
+
+test('vein miner follows natural ore, respecting edits, solid walls and storage', () => {
+  const g = game(), w = g.world, r = g.state.resources;
+  w.setBlock(7,17,8,B.STEAM_ENGINE);
+  w.setBlock(8,17,8,B.VEIN_MINER);
+  w.rawSet(9,17,8,B.IRON_ORE);
+  w.rawSet(10,17,8,B.GOLD_ORE);
+  w.setBlock(10,18,8,B.COAL_ORE);
+  for (let y=16;y<=20;y++) for (let z=6;z<=10;z++) w.rawSet(11,y,z,B.STONE);
+  w.rawSet(12,17,8,B.IRON_ORE);
+  g.state.capProvider = () => 1;
+  r.iron_ore = 1;
+  run(g, 3);
+  assert.equal(r.coal,3);
+  assert.equal(w.getBlock(9,17,8),B.IRON_ORE);
+  g.state.capProvider = null; r.iron_ore = 0;
+  run(g, 12);
+  assert.equal(r.iron_ore,2);
+  assert.equal(r.gold_ore,1);
+  assert.equal(w.getBlock(10,18,8),B.COAL_ORE);
+  assert.equal(w.getBlock(12,17,8),B.IRON_ORE);
+  assert.equal(g.kinetics.nets[0].rpm,0);
+});

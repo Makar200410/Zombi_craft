@@ -188,6 +188,11 @@ def(134, 'floodlight_on', { label: 'Прожектор (горит)', tiles: { t
 def(135, 'gate_closed', { label: 'Автоворота', tiles: { top: 'casing_top', side: 'gate_closed' }, hardness: 8, cost: { iron: 6, steel: 1 }, drop: { iron: 3 }, tool: 'pick', electric: 'use', minAge: 4 });
 def(136, 'gate_open', { label: 'Автоворота (открыты)', tiles: { top: 'gate_open', side: 'gate_open' }, render: 'cutout', solid: false, hardness: 8, drop: { iron: 3 }, placeable: false, tool: 'pick', electric: 'use', minAge: 4 });
 def(137, 'electric_fence', { label: 'Электрозабор', tiles: { top: 'casing_top', side: 'electric_fence' }, render: 'cutout', hardness: 4, cost: { iron: 3 }, drop: { iron: 1 }, tool: 'pick', electric: 'use', minAge: 4 });
+def(138, 'pump', { label: 'Водяной насос', tiles: { top: 'casing_top', side: 'pump_side' }, hardness: 3, cost: { iron: 3, wood: 2 }, drop: { iron: 1 }, tool: 'pick', kinetic: 'machine', minAge: 2 });
+def(139, 'washer', { label: 'Промывочный барабан', tiles: { top: 'crusher_top', side: 'washer_side' }, hardness: 3, cost: { iron: 6, stone: 4 }, drop: { iron: 3 }, tool: 'pick', kinetic: 'machine', minAge: 2 });
+def(140, 'kiln', { label: 'Углевыжигательная печь', tiles: { top: 'casing_top', side: 'kiln_side' }, hardness: 4, cost: { iron: 2, stone: 8 }, drop: { stone: 4 }, tool: 'pick', kinetic: 'machine', minAge: 2 });
+def(141, 'steel_furnace', { label: 'Сталеплавильная печь', tiles: { top: 'casing_top', side: 'steel_furnace_side' }, hardness: 5, cost: { iron: 8, stone: 12 }, drop: { iron: 4 }, tool: 'pick', kinetic: 'machine', minAge: 3 });
+def(142, 'vein_miner', { label: 'Жильный комбайн', tiles: { top: 'casing_top', side: 'vein_miner_side' }, hardness: 4, cost: { iron: 8, steel: 3 }, drop: { iron: 4 }, tool: 'pick', kinetic: 'machine', minAge: 4 });
 export const ELECTRICS = [B.CABLE, B.DYNAMO, B.SOLAR_PANEL, B.BATTERY, B.SWITCH_OFF, B.E_TURRET, B.FLOODLIGHT, B.GATE_CLOSED, B.ELECTRIC_FENCE];
 
 // Visual details only. Their base sprites keep old meshes valid while switching quality.
@@ -220,7 +225,7 @@ WATER_IDS[B.WATER_FALL] = 1; WATER_LEVEL[B.WATER_FALL] = 0;
 for (let l = 1; l <= 7; l++) { WATER_IDS[B['WATER_' + l]] = 1; WATER_LEVEL[B['WATER_' + l]] = l; }
 export const WATER_FLOW = [B.WATER, B.WATER_1, B.WATER_2, B.WATER_3, B.WATER_4, B.WATER_5, B.WATER_6, B.WATER_7];
 export const isWater = (id) => WATER_IDS[id] === 1;
-export const MECHANISMS = [B.SHAFT, B.COGWHEEL, B.BELT, B.WATER_WHEEL, B.WINDMILL, B.STEAM_ENGINE, B.MECH_DRILL, B.MECH_SAW, B.CRUSHER, B.MECH_FAN, B.MECH_PISTON, B.TUNNEL_DRILL, B.CASING];
+export const MECHANISMS = [B.SHAFT, B.COGWHEEL, B.BELT, B.WATER_WHEEL, B.WINDMILL, B.STEAM_ENGINE, B.MECH_DRILL, B.MECH_SAW, B.CRUSHER, B.MECH_FAN, B.MECH_PISTON, B.TUNNEL_DRILL, B.CASING, B.PUMP, B.WASHER, B.KILN, B.STEEL_FURNACE, B.VEIN_MINER];
 export const ORE_BLOCKS = new Set([B.COAL_ORE, B.IRON_ORE, B.GOLD_ORE, B.CRYSTAL_ORE, B.AMETHYST]);
 // Blocks the player can pick in the build palette (in order).
 export const PALETTE = [

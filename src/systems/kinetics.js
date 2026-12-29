@@ -31,6 +31,12 @@ const SINGLE = [[0, 0]];
 const QUARRY = [...SINGLE, [-1,0], [-1,-1], [0,-1], [1,-1], [1,0], [1,1], [0,1], [-1,1]];
 const VIEW = 80;              // moving parts are drawn this far from the camera
 const TICK = 0.25;
+// Seconds at 32 rpm. Stock stays available to the player until a batch finishes.
+const PROCESS = {
+  [B.WASHER]: { cost: { stone: 8 }, output: 'iron_ore', seconds: 6 },
+  [B.KILN]: { cost: { wood: 4 }, output: 'coal', seconds: 4 },
+  [B.STEEL_FURNACE]: { cost: { iron: 2, coal: 1 }, output: 'steel', seconds: 8 },
+};
 
 // role of each mechanism: capacity / speed of sources, stress of machines
 export const KINETIC = {
@@ -41,6 +47,11 @@ export const KINETIC = {
   [B.STEAM_ENGINE]: { role: 'source' },
   [B.MECH_DRILL]: { role: 'machine', stress: 4 },
   [B.MECH_SAW]: { role: 'machine', stress: 3 },
+  [B.PUMP]: { role: 'machine', stress: 2 },
+  [B.WASHER]: { role: 'machine', stress: 4 },
+  [B.KILN]: { role: 'machine', stress: 3 },
+  [B.STEEL_FURNACE]: { role: 'machine', stress: 5 },
+  [B.VEIN_MINER]: { role: 'machine', stress: 6 },
   [B.CRUSHER]: { role: 'machine', stress: 6 },
   [B.MECH_FAN]: { role: 'machine', stress: 2 },
   [B.BELT]: { role: 'shaft', stress: 0.5 },
@@ -56,6 +67,11 @@ export const MECH_HELP = {
   [B.STEAM_ENGINE]: 'Паровой двигатель: жжёт уголь со склада (1 за 20 с). Сила 16, 64 об/мин.',
   [B.MECH_DRILL]: `Механический бур: бурит в сторону, противоположную валу, до ${DRILL_RANGE} блоков; вал сверху — роет шахту вниз до ${DRILL_DOWN} блоков. Добыча идёт на склад. Нагрузка 4.`,
   [B.MECH_SAW]: 'Механическая пила: валит целое дерево перед собой, древесина на склад. Нагрузка 3.',
+  [B.PUMP]: 'Насос подаёт воду к промывочным барабанам в той же сети валов. Поставьте вплотную к воде. Нагрузка 2.',
+  [B.WASHER]: 'Промывка с насосом извлекает 1 железную руду из 8 камня со склада. Нагрузка 4.',
+  [B.KILN]: 'Углевыжигательная печь превращает 4 древесины со склада в 1 уголь. Нагрузка 3.',
+  [B.STEEL_FURNACE]: 'Сталеплавильная печь берёт со склада 2 железа и 1 уголь и выплавляет 1 сталь. Нагрузка 5.',
+  [B.VEIN_MINER]: 'Жильный комбайн добывает открытую руду перед собой на глубину до 5 блоков. Подведите вал сзади. Нагрузка 6.',
   [B.CRUSHER]: 'Дробилка: перемалывает железную и золотую руду со склада в металл. Нагрузка 6.',
   [B.MECH_FAN]: 'Вентилятор: отбрасывает зомби перед собой на 8 блоков. Нагрузка 2.',
   [B.BELT]: 'Конвейер: везёт всё, что на нём стоит, туда, куда вы смотрели, ставя его; передаёт вращение дальше. Нагрузка 0,5.',
@@ -88,6 +104,13 @@ export class Kinetics {
       this.dirty = true;
     });
     bus.on('block:placed', ({ x, y, z, id, by }) => { if (by === 'player' && FACED.has(id)) { this.faces.set(this.game.world.index(x, y, z), this._lookFace(id)); this.dirty = true; } });
+    bus.on('building:completed', ({ building }) => {
+      if (!building?.def?.custom) return;
+      for (const {dx, dy, dz, face} of building.layout.blocks) if (face != null) {
+        this.faces.set(game.world.index(building.x + dx, building.y + dy, building.z + dz), face);
+        this.dirty = true;
+      }
+    });
     bus.on('game:begin', ({ loaded } = {}) => {
       if (!loaded) { this.faces.clear(); this.pistons.clear(); }
       this.drills.clear();
@@ -206,6 +229,9 @@ export class Kinetics {
       const demand = n.net.nodes.some(q => {
         if (!KINETIC[q.id].stress || !w.isGenerated(q.x, q.z)) return false;
         if (q.id === B.MECH_DRILL) return q.dir && this._drillTarget(q);
+        if (q.id === B.PUMP) return false;
+        if (q.id === B.VEIN_MINER) return q.dir && this._veinTarget(q);
+        if (PROCESS[q.id]) return !this._processBlocker(q, n.fuel > 0 ? 0 : 1);
         if (q.id === B.CRUSHER) return this._crusherInput();
         return true;
       });
@@ -221,6 +247,7 @@ export class Kinetics {
 
   _updateSources(dt) {
     for (const net of this.nets) {
+      net.water = net.machines.some(m => m.id === B.PUMP && this._intake(m));
       let cap = 0, rpm = 0;
       for (const s of net.sources) { const p = this._sourcePower(s, dt); s.on = !!p; if (p) { cap += p.cap; rpm = Math.max(rpm, p.rpm); } }
       let stress = 0;
@@ -254,6 +281,10 @@ export class Kinetics {
       for (const m of net.machines) {
         if (!m.dir || !w.isGenerated(m.x, m.z)) continue;
         if (m.id === B.MECH_DRILL) this._drill(m, k, dt);
+        else if (m.id === B.VEIN_MINER) {
+          const t = this._veinTarget(m);
+          if (t) w.hitBlock(t.x, t.y, t.z, 2.6 * k * dt, DRILLER);
+        } else if (PROCESS[m.id]) this._process(m, k * dt);
         else if (m.id === B.MECH_SAW) this._saw(m, k, dt);
         else if (m.id === B.CRUSHER) this._crush(m, k, dt);
         else if (m.id === B.MECH_FAN) this._fan(m, k, dt);
@@ -331,6 +362,53 @@ export class Kinetics {
       if (LEAF_BLOCKS.has(w.getBlock(lx + ox, ly + oy, lz + oz))) { w.setBlock(lx + ox, ly + oy, lz + oz, B.AIR); leaves++; }
     }
     if (logs.length) this.game.audio?.play('chop', { pos: { x: x + 0.5, y: y + 0.5, z: z + 0.5 }, volume: 0.8 });
+  }
+  _intake(m) {
+    const w = this.game.world;
+    return w.isGenerated(m.x, m.z) && DIR6.some(([i,j,k]) => WATER_IDS[w.getBlock(m.x+i,m.y+j,m.z+k)]);
+  }
+  _processBlocker(m, reserveCoal = 0) {
+    const st = this.game.state, { cost, output } = PROCESS[m.id];
+    if (m.id === B.WASHER && !m.net.water) return 'подключите насос у воды';
+    if ((st.resources[output] || 0) + 1 > st.getCap(output)) return 'склад заполнен';
+    if (!st.canAfford(cost)) return 'не хватает сырья';
+    if (cost.coal && st.resources.coal < cost.coal + reserveCoal) return 'нужен уголь для запуска';
+    return '';
+  }
+  _process(m, elapsed) {
+    if (this._processBlocker(m)) return;
+    const { cost, output, seconds } = PROCESS[m.id];
+    m.prog += elapsed;
+    if (m.prog >= seconds && this.game.state.spend(cost)) {
+      this.game.state.add(output, 1);
+      m.prog -= seconds;
+    }
+  }
+  // Follow exposed ore through the air in front of the cutting head. Never
+  // tunnel through rock, player blocks, buildings or unloaded chunks.
+  _veinTarget(m) {
+    const { world: w, state } = this.game, [dx,dy,dz] = m.dir;
+    const queue = [[m.x+dx,m.y+dy,m.z+dz]], seen = new Set([w.index(...queue[0])]);
+    m.reason = 'нет открытой руды';
+    for (let i = 0; i < queue.length; i++) {
+      const [x,y,z] = queue[i];
+      if (!w.inBounds(x,y,z) || !w.isGenerated(x,z)) continue;
+      const id = w.getBlock(x,y,z);
+      if (ORE_BLOCKS.has(id) && !w.changes?.has(w.index(x,y,z)) && this._drillable(x,y,z)) {
+        const full = Object.entries(BLOCKS[id].drop).some(([key,n]) => (state.resources[key] || 0) + n > state.getCap(key));
+        if (full) { m.reason = 'склад заполнен'; continue; }
+        m.reason = 'добыча · ' + BLOCKS[id].label;
+        return { x,y,z };
+      }
+      if (id !== B.AIR) continue;
+      for (const [a,b,c] of DIR6) {
+        const u=x+a-m.x, v=y+b-m.y, t=z+c-m.z, depth=u*dx+v*dy+t*dz;
+        if (depth < 1 || depth > 5 || u*u+v*v+t*t-depth*depth > 4) continue;
+        const key = w.index(x+a,y+b,z+c);
+        if (!seen.has(key)) { seen.add(key); queue.push([x+a,y+b,z+c]); }
+      }
+    }
+    return null;
   }
   _crusherInput() {
     const st = this.game.state;
@@ -484,7 +562,8 @@ export class Kinetics {
   _drillable(x, y, z) {
     const w = this.game.world, v = this.game.village, id = w.getBlock(x, y, z);
     if (!w.inBounds(x, y, z) || !w.isGenerated(x, z) || id === B.LAVA || BLOCKS[id]?.electric || KINETIC[id] || NOT_DRILLABLE.has(id) || !isFinite(BLOCKS[id]?.hardness) || id === B.PISTON_POLE) return false;
-    try { if (v?.buildingAt?.(x, y, z)) return false; } catch (e) { /* ignore */ }
+    const site = v?.buildingAt?.(x, y, z);
+    if (site && !(site.def?.custom && y < site.y)) return false;
     return true;
   }
   _tunnel(m, k, dt) {
@@ -573,6 +652,9 @@ export class Kinetics {
       const mode = n.quarry ? 'Карьер 3×3 · нагрузка 8' : 'Бур · нагрузка 4';
       return mode + ' · ' + state + ' · глубина ' + n.head + (n.reason ? ' · ' + n.reason : '');
     }
+    if (n.id === B.PUMP) extra = this._intake(n) ? ' · забор воды' : ' · нет воды рядом';
+    if (n.id === B.VEIN_MINER && n.reason) extra = ' · ' + n.reason;
+    if (PROCESS[n.id]) extra = ' · ' + (this._processBlocker(n) || Math.floor(100 * n.prog / PROCESS[n.id].seconds) + '%');
     if (n.id === B.CRUSHER) {
       const st = this.game.state.resources, metal = this._crusherInput();
       extra = metal ? ' · выпуск · ' + RESOURCE_LABELS[metal] : st.iron_ore >= 1 || st.gold_ore >= 1 ? ' · склад металла заполнен' : ' · нет руды на складе';
@@ -694,6 +776,12 @@ class KineticsView {
         });
         break;
       }
+      case B.PUMP: case B.WASHER: case B.KILN: case B.STEEL_FURNACE:
+        add([0,0,1], g => g.add(gear(.17,.08,8,brass)), .5, [.29,.28,.55]);
+        break;
+      case B.VEIN_MINER:
+        add(front, g => { g.add(gear(.37,.15,14,iron)); g.add(cyl(.18,.24,brass,8)); }, 2, fa(.58));
+        break;
       case B.STEAM_ENGINE: add([1, 0, 0], (g) => { g.add(gear(0.42, 0.12, 12, iron)); g.children[0].position.y = 0.0; }, 1, [0.56, 0, 0]); break;
       case B.MECH_DRILL: {
         const s = add(front, (g) => {

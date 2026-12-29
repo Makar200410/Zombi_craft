@@ -34,6 +34,19 @@ export const INSTALLATIONS = [
       [1,2,0,B.SHAFT], [2,2,0,B.COGWHEEL], [2,1,0,B.SHAFT],
       [2,0,0,B.STEAM_ENGINE], [3,0,0,B.CRUSHER],
     ]),
+  design('Речная промывка', B.WASHER,
+    'На берегу повернитесь к воде. В двух блоках впереди разместятся насос и два колеса. Барабан берёт 8 камня со склада и возвращает 1 железную руду.',
+    'Вода · 16–32 об/мин', [
+      [0,0,0,B.WASHER], [0,1,0,B.SHAFT], [0,1,1,B.SHAFT], [0,1,2,B.COGWHEEL],
+      [0,0,2,B.PUMP], [-1,0,2,B.WATER_WHEEL], [1,0,2,B.WATER_WHEEL],
+      [-1,1,2,B.SHAFT], [1,1,2,B.SHAFT],
+    ]),
+  design('Сталелитейный цех', B.STEEL_FURNACE,
+    'Паровой привод питает углевыжигательную печь, дробилку и сталеплавильную печь. Загрузите на склад древесину, железную руду и стартовый уголь. Каждые 2 железа и 1 уголь дают 1 сталь.',
+    'Пар · нагрузка 14/16', [
+      [0,0,0,B.STEAM_ENGINE], [-1,0,0,B.KILN], [1,0,0,B.CRUSHER], [2,0,0,B.STEEL_FURNACE],
+      [-1,1,0,B.SHAFT], [0,1,0,B.COGWHEEL], [1,1,0,B.SHAFT], [2,1,0,B.SHAFT],
+    ]),
 ];
 
 export function unavailable(game, design) {
@@ -48,7 +61,7 @@ function obstacle(game, parts) {
   const w = game.world;
   // Check all nine surface cells before committing a geared quarry. A
   // neighbouring foundation or an edited block would stop it on its first pass.
-  if (parts.some(part => part.id === B.STEAM_ENGINE)) {
+  if (parts[0].id === B.MECH_DRILL && parts.some(part => part.id === B.STEAM_ENGINE)) {
     const head = parts[0];
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const x = head.x + i, y = head.y - 1, z = head.z + j;
@@ -64,10 +77,11 @@ function obstacle(game, parts) {
     const cur = w.getBlock(x, y, z);
     if ((cur !== B.AIR && cur !== B.TALL_GRASS) || game.village?.buildingAt(x, y, z)) return 'Освободите место под установку';
     if (game.player._entityInCell(x, y, z)) return 'Место занято персонажем';
-    if (id === B.MECH_DRILL || id === B.CRUSHER || id === B.STEAM_ENGINE) {
+    if ([B.MECH_DRILL, B.CRUSHER, B.STEAM_ENGINE, B.WASHER, B.KILN, B.STEEL_FURNACE].includes(id)) {
       if (!w.isSolid(x, y-1, z)) return 'Подберите ровную площадку';
       if (game.village?.buildingAt(x, y-1, z)) return 'Нельзя бурить под зданием';
     }
+    if (id === B.PUMP && !sides.some(([i,j,k]) => WATER_IDS[w.getBlock(x+i, y+j, z+k)])) return 'Насос должен касаться воды';
     if (id === B.WATER_WHEEL && !sides.some(([i,j,k]) => WATER_IDS[w.getBlock(x+i, y+j, z+k)])) return 'Колесо должно касаться воды';
     if (id === B.WINDMILL && (w.getLight(x, y+1, z) >> 4) < 15) return 'Ветрякам нужно открытое небо';
     if (id === B.MECH_DRILL && sides.some(([i,j,k]) => BLOCKS[w.getBlock(x+i, y+j, z+k)]?.kinetic)) return 'Отодвиньте бур от других механизмов';

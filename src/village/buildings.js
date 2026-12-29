@@ -1004,7 +1004,12 @@ function compile(type, rot, variant, tier, grow) {
   let height = 0;
   for (const cell of bp.cells.values()) {
     const [x, z] = rotXZ(cell.dx, cell.dz, w, d, rot);
-    blocks.push({ dx: x, dy: cell.dy, dz: z, id: cell.id });
+    const block = { dx: x, dy: cell.dy, dz: z, id: cell.id };
+    if (cell.face != null) {
+      block.face = cell.face;
+      for (let i = 0; i < (rot & 3); i++) block.face = [4,5,2,3,1,0][block.face];
+    }
+    blocks.push(block);
     height = Math.max(height, cell.dy + 1);
   }
   // build order: bottom-up; solid structure before decoration (torches, glass, plants, water) of that layer
@@ -1270,14 +1275,17 @@ export function defineCustom(bp) {
   if (!Object.keys(cost).length) cost.wood = 5;
   const design = () => {
     const p = new BP(bp.w, bp.d);
-    for (const [x, y, z, bid] of bp.blocks) p.set(x, y, z, bid);
+    for (const [x, y, z, bid, face] of bp.blocks) {
+      p.set(x, y, z, bid);
+      if (face != null && BLOCKS[bid]?.kinetic) p.cells.get(p.k(x, y, z)).face = face;
+    }
     p.point('door', bp.w >> 1, 1, bp.d - 1);
     p.point('inside', bp.w >> 1, 1, bp.d >> 1);
     return p;
   };
   for (const k of [...cache.keys()]) if (k.startsWith(id + ':')) cache.delete(k);
   def(id, { name: bp.name, desc: `Ваш чертёж: ${bp.w}×${bp.d}, высота ${bp.h}, блоков: ${bp.blocks.length}. Строители возведут его где угодно.`,
-    cost, hp: 100 + bp.blocks.length * 4, category: 'custom', custom: true, design });
+    cost, age: bp.blocks.reduce((age, b) => Math.max(age, BLOCKS[b[3]]?.minAge || 0), 0), hp: 100 + bp.blocks.length * 4, category: 'custom', custom: true, design });
   if (!BUILDING_ORDER.includes(id)) BUILDING_ORDER.push(id);
   return id;
 }

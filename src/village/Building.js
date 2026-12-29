@@ -37,7 +37,7 @@ export class Building {
     this.createdAt = this.game.time;
     this.blocks = L.blocks.map(b => ({ x: x + b.dx, y: y + b.dy, z: z + b.dz, id: b.id, base: b.id, dy: b.dy }));
     this.upgrade = null;         // {left, total} while an upgrade is under way
-    if (!this.def.wonder && !this.def.tiered) for (const bl of this.blocks) bl.id = levelId(bl.base, this.level);
+    if (!this.def.custom && !this.def.wonder && !this.def.tiered) for (const bl of this.blocks) bl.id = levelId(bl.base, this.level);
     this.built = new Uint8Array(this.blocks.length);
     this.builtCount = 0;
     this.points = {};
@@ -97,7 +97,7 @@ export class Building {
   /** Swap block materials to match the style. edit=true rebuilds the world blocks now, 'collect' only returns the edits. */
   applyLevelMaterials(edit) {
     const w = this.game.world, edits = [];
-    if (this.def.wonder || this.def.tiered) return edits;
+    if (this.def.custom || this.def.wonder || this.def.tiered) return edits;
     const style = this.style;
     for (const b of this.blocks) {
       const id = levelId(b.base ?? b.id, style);
@@ -233,6 +233,8 @@ export class Building {
     if (BLOCKS[op.id]?.solid) v.nudgeEntitiesOutOfCell?.(op.x, op.y, op.z, op.id, this);
     v.editBlock(op.x, op.y, op.z, op.id);
     if (op.kind === BP) {
+      const face = this.layout.blocks[op.bi].face;
+      if (face != null) this.game.kinetics?.faces.set(w.index(op.x, op.y, op.z), face);
       if (!this.built[op.bi]) { this.built[op.bi] = 1; this.builtCount++; }
       this.progress = this.builtCount / this.blocks.length;
       if (this.state === 'complete') this.hp = Math.min(this.maxHp, this.hp + this.maxHp / this.blocks.length * 1.5);

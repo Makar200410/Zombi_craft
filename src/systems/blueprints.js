@@ -3,33 +3,13 @@
 // by block. Blueprints live in the browser (shared by all worlds, see the workshop) and travel with the save of a
 // world that uses them.
 import * as THREE from 'three';
-import { B, BLOCKS } from '../core/blocks.js';
+import { BLOCKS } from '../core/blocks.js';
 import { defineCustom } from '../village/buildings.js';
 import { h } from '../ui/dom.js';
 
 const KEY = 'zc_blueprints';
-export const MAX_SIDE = 40, MAX_BLOCKS = 16000;
-
-/** Compact text form of a blueprint (for the workshop): JSON with the blocks packed as base64 bytes. */
-export function encodeBlueprint(bp) {
-  const bytes = new Uint8Array(bp.blocks.length * 4);
-  bp.blocks.forEach(([x, y, z, id], i) => { bytes[i * 4] = x; bytes[i * 4 + 1] = y; bytes[i * 4 + 2] = z; bytes[i * 4 + 3] = id; });
-  let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  return 'ZCBP1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ name: bp.name, w: bp.w, h: bp.h, d: bp.d, author: bp.author || '' })))) + ':' + btoa(bin);
-}
-export function decodeBlueprint(text) {
-  const m = /ZCBP1:([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]*)/.exec(String(text || '').replace(/\s+/g, ''));
-  if (!m) return null;
-  try {
-    const head = JSON.parse(decodeURIComponent(escape(atob(m[1])))), bin = atob(m[2]), blocks = [];
-    for (let i = 0; i + 3 < bin.length; i += 4) {
-      const b = [bin.charCodeAt(i), bin.charCodeAt(i + 1), bin.charCodeAt(i + 2), bin.charCodeAt(i + 3)];
-      if (BLOCKS[b[3]] && b[0] < head.w && b[2] < head.d && b[0] < MAX_SIDE && b[1] < MAX_SIDE && b[2] < MAX_SIDE) blocks.push(b);
-    }
-    if (!blocks.length || blocks.length > MAX_BLOCKS) return null;
-    return { name: String(head.name || 'Чертёж').slice(0, 40), w: head.w | 0, h: head.h | 0, d: head.d | 0, author: String(head.author || '').slice(0, 40), blocks };
-  } catch (e) { return null; }
-}
+import { MAX_SIDE, MAX_BLOCKS } from './blueprintData.js';
+export { MAX_SIDE, MAX_BLOCKS, encodeBlueprint, decodeBlueprint } from './blueprintData.js';
 
 export class Blueprints {
   constructor(game) {
@@ -45,7 +25,7 @@ export class Blueprints {
   /** Adds a blueprint (from the frame or the workshop); returns its building type id. */
   add(bp) {
     // the same blueprint again (a friend sent it twice): keep the one we have
-    const same = !bp.id && this.list.find(b => b.name === bp.name && b.w === bp.w && b.h === bp.h && b.d === bp.d && b.blocks.length === bp.blocks.length);
+    const same = !bp.id && this.list.find(b => b.name === bp.name && b.w === bp.w && b.h === bp.h && b.d === bp.d && b.blocks.length === bp.blocks.length && JSON.stringify(b.blocks) === JSON.stringify(bp.blocks));
     if (same) return 'bp_' + same.id;
     bp = { ...bp, id: bp.id || (Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36)) };
     this.list = this.list.filter(b => b.id !== bp.id);
@@ -92,8 +72,8 @@ export class Blueprints {
     const box = { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), z0: Math.min(a.z, b.z), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y), z1: Math.max(a.z, b.z) };
     const w = box.x1 - box.x0 + 1, hh = box.y1 - box.y0 + 1, d = box.z1 - box.z0 + 1;
     if (w > MAX_SIDE || d > MAX_SIDE || hh > MAX_SIDE) { g.bus.emit('toast', { text: `Слишком большая рамка (${w}×${d}×${hh}). Предел — ${MAX_SIDE} блоков в каждую сторону`, kind: 'bad' }); return; }
-    if (w < 2 || d < 2) { g.bus.emit('toast', { text: 'Рамка должна быть хотя бы 2×2', kind: 'bad' }); return; }
     const bp = this.capture(box);
+    if (bp.blocks.length > MAX_BLOCKS) { g.bus.emit('toast', { text: 'Слишком много блоков в рамке. Предел — ' + MAX_BLOCKS, kind: 'bad' }); return; }
     if (!bp.blocks.length) { g.bus.emit('toast', { text: 'В рамке нет блоков', kind: 'bad' }); return; }
     this._nameDialog(bp);
   }
@@ -103,11 +83,14 @@ export class Blueprints {
     const wd = this.game.world, blocks = [];
     for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
       const id = wd.getBlock(x, y, z);
-      if (!id || !BLOCKS[id] || BLOCKS[id].kinetic || (BLOCKS[id].placeable === false && id !== B.WATER)) continue;
-      blocks.push([x - x0, y - y0, z - z0, id]);
+      if (!id || !BLOCKS[id]) continue;
+      const cell = [x - x0, y - y0, z - z0, id];
+      const face = this.game.kinetics?.faces.get(wd.index(x,y,z));
+      if (face != null) cell.push(face);
+      blocks.push(cell);
     }
     let h = 0; for (const b of blocks) h = Math.max(h, b[1] + 1);
-    return { name: '', w: x1 - x0 + 1, h, d: z1 - z0 + 1, blocks: blocks.slice(0, MAX_BLOCKS), author: this.game.net?.name || '' };
+    return { name: '', w: x1 - x0 + 1, h, d: z1 - z0 + 1, blocks, author: this.game.net?.name || '' };
   }
   _nameDialog(bp) {
     const ui = this.game.ui; if (!ui) return;

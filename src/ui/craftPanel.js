@@ -117,6 +117,17 @@ export class CraftPanel {
     } else if (!c.owned) {
       actions.append(h('button.zc-btn.primary.small.ui-i', { disabled: !c.ok, onclick: () => { cr.craft(r.id); } }, h('span.zc-btn-lbl', 'Создать')));
     }
+    let auto = null;
+    if (!c.owned && !this.game.net?.isClient) {
+      const target = cr.auto.get(r.id) || 0;
+      const levels = r.kind === 'item' ? [0,1] : [0,10,30,100,200];
+      const next = levels[(levels.indexOf(target) + 1) % levels.length];
+      const label = target ? r.kind === 'item' ? 'Автокрафт · создать один раз' : 'Автокрафт · запас до ' + target : 'Автокрафт · выкл.';
+      auto = h('button.zc-chipbtn.ui-i' + (target ? '.on' : ''), {
+        title: 'Нажимайте для смены запаса или отключения. Нужна доступная станция.',
+        onclick: () => { cr.setAuto(r.id, next); this.ui.click(); this.render(); },
+      }, label);
+    }
     const it = r.kind === 'item' ? ITEMS[r.item] : null;
     const stats = it ? h('div.zc-cr-stats', it.damage ? `Урон ${it.damage}${it.pellets ? '×' + it.pellets : ''}` : it.heal ? `Лечение ${it.heal}` : '', it.manaCost ? ` · мана ${it.manaCost}` : '') : null;
     const out = r.kind === 'smelt' ? h('div.zc-cr-out', '→ ', img(resourceIcon(Object.keys(r.out)[0])), '×' + Object.values(r.out)[0], ` · ${r.time} с`) : null;
@@ -124,14 +135,14 @@ export class CraftPanel {
       h('div.zc-cr-top', h('div.zc-cr-ico', img(icon)), h('div.zc-cr-name', r.name, stats, out)),
       r.desc ? h('div.zc-cr-desc', r.desc) : null,
       c.owned ? null : costRow(st, r.in),
-      status, actions);
+      status, actions, auto);
   }
   renderQueue() {
     const q = this.game.crafting?.queue || [];
     clear(this.queueEl);
-    toggle(this.queueEl, 'show', q.length > 0);
-    if (!q.length) return;
-    const j = q[0];
+    toggle(this.queueEl, 'show', !!(q.length || this.game.crafting.autoJob));
+    if (!q.length && !this.game.crafting.autoJob) return;
+    const j = q[0] || this.game.crafting.autoJob;
     const r = RECIPES.find(x => x.id === j.id);
     this._qFill = h('div.zc-rpill-fill');
     this.queueEl.append(img(glyph('flask')), h('span', `Печь: ${r ? r.name : ''}${q.length > 1 ? ` (+${q.length - 1} в очереди)` : ''}`), h('div.zc-rpill-track.zc-cr-track', this._qFill));
@@ -140,7 +151,8 @@ export class CraftPanel {
     if (!this.open) return;
     this._t += dt;
     const q = this.game.crafting?.queue;
-    if (q && q.length && this._qFill) this._qFill.style.width = ((1 - q[0].left / q[0].total) * 100).toFixed(1) + '%';
+    const current = q?.[0] || this.game.crafting?.autoJob;
+    if (current && this._qFill) this._qFill.style.width = ((1 - current.left / current.total) * 100).toFixed(1) + '%';
     // stations depend on where the player stands; refresh occasionally
     if (this._dirty || this._t > 1.5) { this._t = 0; this.render(); }
   }
