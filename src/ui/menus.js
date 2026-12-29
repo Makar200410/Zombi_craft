@@ -72,9 +72,20 @@ export class Menus {
     this.game.bus.on('net:changed', () => {
       const count = this.root.querySelector('[data-net-players]');
       if (count) count.textContent = String(this.game.net.players?.size || 0);
+      const roster = this.root.querySelector('[data-net-roster]');
+      if (roster) roster.textContent = this.partyText();
     });
   }
   click() { this.game.audio?.play?.('ui_click'); }
+
+  partyText() {
+    const net = this.game.net;
+    const party = net?.isHost
+      ? [{ name: 'Хозяин', role: 'host' }, ...[...(net.players?.values() || [])].map(p => ({ name: p.playerName, role: p.role }))]
+      : (net?.party || []);
+    const labels = { host: 'хозяин', hero: 'общая деревня', rival: 'своя деревня', horde: 'повелитель нежити' };
+    return party.length ? party.map(p => `${p.name} · ${labels[p.role] || 'игрок'}`).join('  |  ') : 'Подключённых игроков пока нет';
+  }
 
   btn(label, onClick, cls = '', icon = null, sub = null) {
     return h('button.zc-btn.ui-i' + (cls ? '.' + cls.split(' ').join('.') : ''), {
@@ -526,6 +537,7 @@ export class Menus {
       const share = hostBridge()?.shareAddress;
       return h('div.zc-net-box',
         h('div', h('b', 'Мир открыт для сети'), ' · гостей: ', h('span', { 'data-net-players': '' }, String(n))),
+        h('div.zc-note', { 'data-net-roster': '' }, this.partyText()),
         net.ws?.invite ? null : h('div.zc-note', 'Друзья вводят этот адрес в меню «Сетевая игра». Держите игру открытой на устройстве хозяина.'),
         ...addresses.map(address => h('div.zc-row',
           h('b', address),
@@ -538,7 +550,10 @@ export class Menus {
           : null,
         this.btn('Закрыть сеть', () => { net.stop(); this.game.setPaused(true); this._pausePage('home'); }, 'ghost small', glyph('close')));
     }
-    return this.btn('Открыть мир для сети', () => this._openForFriends(), '', symbol('friends'));
+    return h('div.zc-net-box',
+      h('div', h('b', 'Вы в сетевой партии')),
+      h('div.zc-note', { 'data-net-roster': '' }, this.partyText()),
+      this.btn('Открыть мир для сети', () => this._openForFriends(), '', symbol('friends')));
   }
 
   // =============================================================== death
