@@ -370,11 +370,20 @@ export class Menus {
     const renderCap = () => { for (const b of capSeg.children) b.classList.toggle('sel', +b.dataset.c === (ui.settings.fpsCap || 0)); };
     for (const [cv, name] of [[30, '30'], [60, '60'], [0, 'Без ограничения']]) capSeg.append(h('button.ui-i', { 'data-c': cv, onclick: () => { this.click(); ui.settings.fpsCap = cv; ui.saveSettings(); renderCap(); } }, name));
     renderCap();
+    const autoRes = h('button.zc-toggle.ui-i' + (ui.settings.autoResolution !== false ? '.on' : ''), { type: 'button', 'aria-pressed': String(ui.settings.autoResolution !== false), onclick: (e) => {
+      this.click(); ui.settings.autoResolution = ui.settings.autoResolution === false;
+      e.currentTarget.classList.toggle('on', ui.settings.autoResolution);
+      e.currentTarget.setAttribute('aria-pressed', String(ui.settings.autoResolution));
+      if (!ui.settings.autoResolution) { g.renderer.renderScale = 1; g.renderer.resize(); }
+      ui.saveSettings();
+    } }, h('i'));
     const fpsT = h('button.zc-toggle.ui-i' + (ui.settings.showFps ? '.on' : ''), { onclick: (e) => { this.click(); ui.settings.showFps = !ui.settings.showFps; e.currentTarget.classList.toggle('on', ui.settings.showFps); ui.saveSettings(); } }, h('i'));
     c.append(
       h('div.zc-field-lbl', 'Качество графики'), q,
-      h('div.zc-note', '«Ультра» добавляет объёмные лучи света, рельеф блоков и отражения неба в воде. Требуется мощная видеокарта.'),
+      h('div.zc-note', '«Ультра» — объёмные лучи, рельеф блоков и дальний рельеф. «Ультравысокое» — улучшенные леса, более плотная дальняя геометрия и повышенное разрешение для мощных ПК.'),
       h('div.zc-view-range', distance, auto),
+      h('div.zc-slider', h('span.zc-slider-lbl', 'Авторазрешение'), autoRes),
+      slider('Насыщенность текстур', Number(ui.settings.saturation) || 1, 0.8, 1.8, 0.05, v => { ui.settings.saturation = v; ui.saveSettings(); }),
       slider('Чувствительность', ui.settings.sensitivity, 0.2, 3, 0.05, (v) => { ui.settings.sensitivity = v; ui.saveSettings(); }, (v) => v.toFixed(2) + '×'),
       slider('Общая громкость', vol.master, 0, 1, 0.01, (v) => g.audio?.setMasterVolume?.(v)),
       slider('Музыка', vol.music, 0, 1, 0.01, (v) => g.audio?.setMusicVolume?.(v)),

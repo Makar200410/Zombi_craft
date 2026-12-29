@@ -16,7 +16,7 @@ import { Net } from '../net/Net.js';
 import { EventBus } from './events.js';
 import { GameState } from './state.js';
 import { World, WORLD_FORMATS, WORLD_FORMAT } from '../world/World.js';
-import { QUALITY_LEVELS } from '../render/quality.js';
+import { QUALITY_LEVELS, nextRenderScale } from '../render/quality.js';
 import { Renderer } from '../render/Renderer.js';
 import { FarTerrain } from '../render/FarTerrain.js';
 import { ChunkRenderer } from '../render/ChunkRenderer.js';
@@ -205,7 +205,8 @@ export class Game {
 
   /** Measures FPS while playing and lowers graphics quality / render scale when the device can't keep up. */
   _adaptQuality(raw) {
-    if (this._qLocked) return;
+    const dynamic = this.settings?.autoResolution !== false;
+    if (this._qLocked && !dynamic) return;
     const a = this._fps || (this._fps = { t: 0, n: 0, warm: 3, good: 0 });
     if (a.warm > 0) { a.warm -= raw; return; }            // ignore start-up hitches
     a.t += raw; a.n++;
@@ -214,6 +215,16 @@ export class Game {
     a.t = 0; a.n = 0;
     // with a frame cap the thresholds scale down (30 fps by choice is not a slow device)
     const cap = this.settings?.fpsCap || 60;
+    if (dynamic) {
+      const scale = nextRenderScale(this.renderer.renderScale, fps, cap);
+      if (scale !== this.renderer.renderScale) {
+        this.renderer.renderScale = scale;
+        this.renderer.resize();
+        a.warm = 1;
+        return;
+      }
+    }
+    if (this._qLocked) return; // manual presets remain selected; only resolution adapts
     if (fps >= Math.min(40, cap * 0.9)) { if (++a.good >= 3) this._qLocked = true; return; }
     a.good = 0;
     if (fps < Math.min(30, cap * 0.75)) {
@@ -223,7 +234,7 @@ export class Game {
         try { localStorage.setItem('zc_quality', this.quality); } catch (e) { /* ignore */ }
         this.bus.emit('toast', { text: 'Графика снижена для плавной игры', kind: 'info' });
         a.warm = 2;
-      } else if (this.renderer.renderScale > 0.6) {
+      } else if (dynamic && this.renderer.renderScale > 0.6) {
         this.renderer.renderScale = Math.max(0.6, this.renderer.renderScale - 0.2);
         this.renderer.resize();
         a.warm = 2;

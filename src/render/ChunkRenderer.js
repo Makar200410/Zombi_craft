@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isUltra } from './quality.js';
 import { CHUNK, SECTION } from '../world/World.js';
 import { meshChunk } from '../world/mesher.js';
 import { TILE_NAMES } from '../core/blocks.js';
@@ -57,7 +58,7 @@ export class ChunkRenderer {
     this.inflight.set(key, true);
     this.mesher.postMessage({ t: 'mesh', key, cx, cz, sy, ya, blocks, light, opts: this._opts() }, transfer);
   }
-  _opts() { return { ultra: this.game.quality === 'ultra', fancyLeaves: this.game.quality !== 'low', lowDetail: this.game.quality === 'low' }; }
+  _opts() { return { ultra: isUltra(this.game.quality), leafDetail: this.game.quality === 'ultraHigh' ? 2 : isUltra(this.game.quality) ? 1 : 0, fancyLeaves: this.game.quality !== 'low', lowDetail: this.game.quality === 'low' }; }
   /** Lowest surface in a chunk: sections well below it are underground. */
   minSurface(cx, cz) {
     const k = cx + ',' + cz;
