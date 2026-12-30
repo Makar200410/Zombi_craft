@@ -12,7 +12,7 @@ export const worldUniforms = {
   uSunPower: { value: 0 },
   uHorizon: { value: new THREE.Color() },
   uSkyTop: { value: new THREE.Color() },
-  uSea: { value: 320 }, uSnowLine: { value: 45 },
+  uSea: { value: 320 }, uSnowLine: { value: 45 }, uMountainBelts: { value: false },
   uCloudNoise: { value: null },
   uReflectLand: { value: null },
   uReflectGrid: { value: new THREE.Vector3() },  // centre XZ and inverse texture span

@@ -67,20 +67,41 @@ export const vegetationTint = /* glsl */`
 // periodic noise map as the atmosphere, without another texture allocation.
 export const alpineColour = /* glsl */`
   uniform float uSea, uSnowLine;
+  uniform bool uMountainBelts;
   uniform sampler2D uCloudNoise;
   vec3 ridgeColour(vec3 terrain, vec3 vFarPos, float vIncline) {
   float altitude = vFarPos.y - uSea;
   vec2 p = vFarPos.xz;
-  float rock = smoothstep(15., 26., altitude);
   if (altitude > 1.) {
     vec2 cliff = p + vFarPos.y * vec2(.29, -.13);
     float ribs = texture2D(uCloudNoise, cliff * .017).r - .5;
     float crack = texture2D(uCloudNoise, cliff * .061 + ribs * .023).r - .5;
     float grain = texture2D(uCloudNoise, p * .12 + vFarPos.y * .065).r - .5;
     float roughness = ribs * .84 + crack * .57 + grain * .43;
+    float steep = 1.0 - clamp(vIncline, .0, 1.);
+    if (uMountainBelts) {
+      // The sampled albedo already carries the meadow edge and snow patches.
+      // Keep that evidence across LODs, even on ridges with the same elevation.
+      float green = smoothstep(.015, .09, terrain.g - max(terrain.r, terrain.b));
+      float white = smoothstep(.34, .70, min(terrain.r, terrain.g));
+      // Vertical fluting and fractured rock faces cut through the snow.
+      // Anchor veins to the mountain rather than the horizontal block layers.
+      vec2 stria = vec2(p.x * .033 + p.y * .009, p.y * .012 + altitude * .005);
+      float vein = texture2D(uCloudNoise, stria + vec2(.06*ribs, .024*crack)).r - .5;
+      float fissure = 1. - smoothstep(.005, .045, abs(vein + .23*crack + .08*grain));
+      float scree = smoothstep(74., 92., altitude + steep * 12. + roughness * 36.);
+      float frost = altitude - uSnowLine + 74. * ribs + 33. * crack + 15. * grain - 24. * steep - 12. * fissure;
+      float cover = mix(smoothstep(-5., 5., frost), white, .36);
+      float bare = smoothstep(.29, .70, steep + .83*vein + .42*crack + .22*fissure);
+      vec3 stone = vec3(.101, .115, .135) * clamp(.96 + roughness * 3.1 - .41*fissure, .22, 1.72);
+      vec3 drift = mix(vec3(.39,.52,.67), vec3(.88,.93,1.), smoothstep(-.30, .13, roughness));
+      vec3 ground = terrain * clamp(.95 + roughness * 1.48, .67, 1.28);
+      vec3 ridge = mix(stone, drift, cover * (1. - bare * .91));
+      return mix(ground, ridge, scree * (1. - green * .94));
+    }
+    float rock = smoothstep(15., 26., altitude);
     terrain *= clamp(.86 + roughness * 2.7, .36, 1.46);
     vec3 slate = vec3(.092, .109, .133) * clamp(.86 + roughness * 3.9, .18, 2.2);
-    float steep = 1.0 - clamp(vIncline, .0, 1.);
     // Narrow fissures break the snow line and expose slate in the gullies.
     float gully = 1. - smoothstep(.0, .042, abs(ribs - .06 + .21 * grain));
     slate *= 1. - .43 * gully;

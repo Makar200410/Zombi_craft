@@ -26,7 +26,7 @@ export const oakProfile = (x, z) => Math.floor(hash2(x, z, 2903) * crowns.length
 export function oak(world, x, y, z, rnd) {
   if (world.format >= 5) {
     const profile = oakProfile(x, z), layers = crowns[profile];
-    const h = (profile === 2 ? 4 : 5) + Math.floor(rnd() * 2);
+    const h = (profile === 2 ? 4 : 5) + (world.format >= 9 ? Math.floor(rnd() * 4) - 1 : Math.floor(rnd() * 2));
     for (let i = 0; i < h; i++) put(world, x, y + i, z, B.LOG, false);
     const skew = rnd() - .5;
     for (let i = 0; i < layers.length; i++) {
@@ -53,7 +53,8 @@ export function oak(world, x, y, z, rnd) {
 }
 export function birch(world, x, y, z, rnd) {
   if (world.format >= 6) {
-    const h = 6 + Math.floor(rnd() * 3), lean = rnd() * Math.PI * 2;
+    const h = world.format >= 9 ? 4 + Math.floor(rnd() * 5) : 6 + Math.floor(rnd() * 3);
+    const lean = rnd() * Math.PI * 2;
     for (let i = 0; i < h; i++) put(world, x, y+i, z, B.BIRCH_LOG, false);
     const layers = [1.34, 2.24, 2.12, 1.73, 1.22, .77];
     for (let j = 0; j < layers.length; j++) {
@@ -79,6 +80,39 @@ export function birch(world, x, y, z, rnd) {
   }
 }
 export function spruce(world, x, y, z, rnd) {
+  if (world.format >= 9) {
+    // Keep the 3-cell spill and the 13-log limit of the tapered trunk mesh.
+    // Lower boughs follow the five fork angles in treeDetail.trunk. The
+    // shorter intervening layers leave daylight between the branch tips.
+    const h = 8 + Math.floor(rnd() * 6);
+    const spread = 1.65 + rnd() * .73;
+    const seed = hash2(x, z, 5731) * Math.PI * 2;
+    for (let j = 0; j < h; j++) put(world, x, y+j, z, B.SPRUCE_LOG, false);
+    for (let j = 2; j < h; j++) {
+      const depth = (h - 1 - j) / (h - 3);
+      const width = .77 + depth * spread;
+      const core = j === h - 1 ? .97 : (j % 2 ? .46 : .68) * width;
+      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+        if (!(a || b)) continue;
+        const r = core + .6 * (rnd() - .5);
+        if (a*a + b*b <= r*r) put(world, x+a, y+j, z+b, B.SPRUCE_LEAVES);
+      }
+      if (j % 2) continue;
+      for (let i = 0; i < 5; i++) {
+        const angle = seed + 2.4 * (y+j) + i * Math.PI * 2 / 5;
+        const dx = Math.sin(angle), dz = Math.cos(angle);
+        const reach = width * (.85 + .24 * rnd());
+        for (let t = reach; t > .5; t -= .82) {
+          put(world, x+Math.round(dx*t), y+j, z+Math.round(dz*t), B.SPRUCE_LEAVES);
+        }
+        if (j > 2 && reach > 1.65 && rnd() < .58) {
+          put(world, x+Math.round(dx*reach), y+j-1, z+Math.round(dz*reach), B.SPRUCE_LEAVES);
+        }
+      }
+    }
+    put(world, x, y+h, z, B.SPRUCE_LEAVES);
+    return;
+  }
   if (world.format >= 6) {
     const h = 8 + Math.floor(rnd() * 5);
     for (let j = 0; j < h; j++) put(world, x, y+j, z, B.SPRUCE_LOG, false);

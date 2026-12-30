@@ -1,4 +1,5 @@
 // Minimap: cached low-res terrain (top blocks) + live markers (buildings, villagers, zombies, player).
+import { mountainName } from '../world/mountains.js';
 import { BIOME_NAMES } from '../world/terrain.js';
 import { CAVES } from '../world/treasureCaves.js';
 import { B, BLOCKS, BIOME_BLOCKS, WATER_IDS } from '../core/blocks.js';
@@ -224,10 +225,12 @@ export class Minimap {
       const fx = Math.floor(focus.x), fz = Math.floor(focus.z);
       const biome = w.biomeAt(fx,fz);
       const cave = w._meta(fx,fz)?.grotto;
-      const label = cave && focus.y <= cave.y && focus.y > cave.y-22 ? CAVES[cave.tier].name : BIOME_NAMES[biome];
+      const region = (w.format >= 9 && mountainName(biome, w.heightAt(fx,fz)-w.sea)) || BIOME_NAMES[biome];
+      const label = cave && focus.y <= cave.y && focus.y > cave.y-22 ? CAVES[cave.tier].name : region;
       if (label !== this.region.textContent) {
         this.region.textContent = label;
-        this.root.title = BIOME_NAMES[biome] + ' · ' + BLOCKS[BIOME_BLOCKS[biome]].label +
+        this.root.title = region + ' · ' + BLOCKS[BIOME_BLOCKS[biome]].label +
+          (w.format >= 9 ? '\nКлетка сетки — 32 м. Один блок ≈ 1 м.' : '') +
           '\nЗолотая арка — вход в пещеру с сокровищами. Нажмите для смены масштаба.';
       }
     }

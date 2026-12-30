@@ -14,29 +14,59 @@ vec4 reflectTerrain(vec3 ray) {
   vec2 dir = ray.xz * inv;
   float rise = max(.012, ray.y * inv);
   vec2 start = (vPos.xz - uReflectGrid.xy) * uReflectGrid.z + .5;
-  for (int i = 0; i < 11; i++) {
+  float prevGap = uSea - vPos.y;
+  // The expanded valley reaches the outer part of the second ring. Keep
+  // the near-bank spacing unchanged and march to 696 m only in that world.
+  for (int i = 0; i < 16; i++) {
+    if (!uMountainBelts && i >= 11) break;
     float j = float(i);
     float d = 6. + j * (7. + 2.6 * j);
     float y = vPos.y - uSea + d * rise;
-    if (y > 132.) break;
+    if (y > (uMountainBelts ? 255. : 132.)) break;
     vec2 uv = start + dir * (d * uReflectGrid.z);
     vec2 edge = abs(uv - .5);
-    float fade = 1. - smoothstep(.43, .5, max(edge.x, edge.y));
+    float fade = 1. - smoothstep(uMountainBelts ? .46 : .43, .5, max(edge.x, edge.y));
+    if (fade <= 0.) break;
     vec4 terrain = textureLod(uReflectLand, uv, 0.);
     float h = terrain.r * 255.;
-    float blur = .65 + .014 * d;
-    float cover = fade * smoothstep(1., 3., h) * smoothstep(-blur, blur, h - y);
+    // The grid has the ground and a canopy mask but omits the tree cards.
+    // Lift just the wooded slopes, leaving meadows and the shoreline open.
+    float forest = terrain.a * smoothstep(4., 9., h) *
+                   (1. - (uMountainBelts ? smoothstep(36., 58., h) : smoothstep(19., 26., h)));
+    float gap = h + 4.5 * forest - y;
+    float blur = .48 + .008 * d;
+    float cover = fade * smoothstep(1., 3., h) * smoothstep(-blur, blur, gap);
     if (cover > .001) {
       vec2 tilt = terrain.gb * 2. - 1.;
       vec3 n = vec3(tilt.x, sqrt(max(0., 1. - dot(tilt, tilt))), tilt.y);
-      float snow = smoothstep(-4., 5., y - uSnowLine - (1. - n.y) * 20.);
-      vec3 stone = mix(vec3(.095, .115, .14), vec3(.032, .082, .047), terrain.a);
-      vec3 pigment = mix(stone, vec3(.70, .80, .92), snow);
-      vec3 light = uHorizon * .30 + uSunColor * uSunPower * max(.0, dot(n, uSunDir)) * .31;
-      vec3 land = mix(pigment * light, uHorizon, .045 + .24 * smoothstep(60., 345., d));
+      // Interpolate the crossing between samples to keep the reflected snow
+      // line from moving in steps as the camera travels across the shore.
+      float span = i == 0 ? 6. : 4.4 + 5.2 * j;
+      float rewind = span * clamp(gap / max(.01, gap - prevGap), 0., 1.);
+      float elevation = y - rise * rewind;
+      float frost = elevation - uSnowLine - (1. - n.y) * (uMountainBelts ? 24. : 20.);
+      vec3 ground = mix(vec3(.12, .14, .16), vec3(.086, .17, .043), terrain.a);
+      ground = mix(ground, vec3(.015, .048, .026), forest);
+      if (uMountainBelts) {
+        // Sample at the ray's intersection, not along the discrete grid
+        // rows. The reflected crowns and seams stay anchored to the bank.
+        vec2 point = vPos.xz + dir * (d - rewind);
+        float grove = textureLod(uCloudNoise, point * .018, 0.).r - .5;
+        float detail = textureLod(uCloudNoise, point * .065 + grove * .08, 0.).r - .5;
+        float mottling = clamp(4. * grove + 2.4 * detail, -1., 1.);
+        vec3 trees = mix(vec3(.006, .019, .016), vec3(.076, .152, .053),
+                         smoothstep(-.40, 1., mottling));
+        ground = mix(ground * (1. + .57 * mottling), trees, forest);
+        frost += 41. * grove + 16. * detail;
+      }
+      float snow = smoothstep(-4., 5., frost);
+      vec3 pigment = mix(ground, vec3(.80, .88, .98), snow);
+      vec3 light = uHorizon * .38 + uSunColor * uSunPower * max(.0, dot(n, uSunDir)) * .32;
+      vec3 land = mix(pigment * light, uHorizon, .009 + .085 * smoothstep(80., uMountainBelts ? 680. : 345., d));
       hit += vec4(land, 1.) * cover * (1. - hit.a);
       if (hit.a > .98) break;
     }
+    prevGap = gap;
   }
   return hit;
 }
@@ -63,9 +93,9 @@ export const waterLighting = /* glsl */`
   vec3 albedo = max(diffuseColor.rgb, vec3(0.008));
   vec3 lightOnWater = (reflectedLight.directDiffuse + reflectedLight.indirectDiffuse) / albedo;
   float depth = vLight.w > 0.35 || vUp < 0.5 ? 0.38 : vLight.x;
-  vec3 body = mix(vec3(0.025, 0.37, 0.39), vec3(0.014, 0.115, 0.26), depth);
-  body *= 0.87 + albedo.g * 0.84;
-  body *= vec3(1. - (uVibrance - 1.) * .45, 1. + (uVibrance - 1.) * .79, 1. + (uVibrance - 1.) * .43);
+  vec3 body = mix(vec3(.023, .26, .235), vec3(.006, .062, .097), depth);
+  body *= .94 + albedo.g * .38;
+  body *= vec3(1. - (uVibrance - 1.) * .28, 1. + (uVibrance - 1.) * .34, 1. + (uVibrance - 1.) * .27);
   vec3 water = mix(body, albedo, 0.58 * smoothstep(0.35, 0.8, vLight.w)) * lightOnWater;
   float opacityWater = 0.44 + depth * 0.39 + (diffuseColor.a - 0.60) * 0.65;
 
@@ -78,13 +108,13 @@ export const waterLighting = /* glsl */`
     float rain = uRain * openSky * detail;
 
     // The swell follows the vertex displacement. Smaller cross-waves soften with distance.
-    vec2 tilt = vec2(-0.027 * cos(0.9 * p.x + 1.6 * t), 0.033 * sin(1.1 * p.y + 1.2 * t));
+    vec2 swell = vec2(-0.027 * cos(0.9 * p.x + 1.6 * t), 0.033 * sin(1.1 * p.y + 1.2 * t));
     vec2 q = p + 0.47 * sin(p.yx * vec2(0.75, 0.93) + p * 0.42 + vec2(0.48, -0.41) * t);
     float a = sin(dot(q, vec2(2.1, 3.7)) - 1.8 * t);
     float b = sin(dot(q, vec2(-5.8, 2.3)) + 2.4 * t + a);
     float c = sin(dot(q, vec2(7.4, 11.5)) - 3.1 * t + b);
-    tilt += (vec2(0.032, 0.049) * a + vec2(-0.042, 0.017) * b + vec2(0.026, 0.039) * c * detail)
-          * (0.24 + detail * 0.76) * (1.0 + rain * 0.65);
+    vec2 tilt = swell + (vec2(.023, .034) * a + vec2(-.031, .013) * b + vec2(.020, .032) * c * detail)
+          * (.30 + detail * .70) * (1.0 + rain * .65);
     if (rain > 0.01) tilt += waterRain(p * 1.6, t) * rain * 0.46;
 
     vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y));
@@ -107,16 +137,32 @@ export const waterLighting = /* glsl */`
     // drive glitter, but would tear apart the reflected mountain silhouette.
     float blocked = 0.;
     if (uReflectGrid.z > 0. && openSky > .01 && vPos.y > uSea - .5 && eye.y < .88) {
-      vec3 swell = normalize(vec3(tilt.x * .31, 1., tilt.y * .31));
-      vec4 land = reflectTerrain(reflect(-eye, swell));
+      vec2 bend = swell * .14 + tilt * (.085 + .12 * rain);
+      if (uMountainBelts) {
+        // A second moving wave train breaks up smooth reflection bands.
+        // Filter short ripples by their projected footprint on the lake.
+        vec2 wave = vec2(a + .57 * b, .65 * a - b);
+        bend += wave * (.003 + .004 * detail) + tilt * .065;
+      }
+      vec4 land = reflectTerrain(reflect(-eye, normalize(vec3(bend.x, 1., bend.y))));
       float weight = (1. - smoothstep(.68, .88, eye.y)) * (1. - .42 * rain);
       blocked = land.a * weight;
       skyReflection = skyReflection * (1. - blocked) + land.rgb * weight;
     }
-    float fresnel = 0.075 + 0.72 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.5);
-    fresnel += blocked * .28 * (1. - fresnel);
+    float grazing = 1.0 - clamp(dot(n, eye), 0., 1.);
+    float fresnel = .052 + .89 * pow(grazing, 3.2);
+    fresnel += blocked * .43 * (1. - fresnel);
     water = mix(water, skyReflection, fresnel * openSky);
-    opacityWater = mix(opacityWater, 0.96, fresnel);
+    // The view path through the water lengthens at grazing angles. Let the
+    // lake bed show through in the shallows and absorb it in the deep basin.
+    float basin = smoothstep(.16, 1., depth) * openSky;
+    float transmittance = exp2(-basin * (1.4 + 4.8 * grazing));
+    if (uMountainBelts) {
+      // Hide the stepped lake bed beyond the shallows, while retaining a
+      // clear view of the gravel when looking down close to the shore.
+      transmittance *= 1. - smoothstep(.55, 1., basin) * smoothstep(.1, .52, grazing);
+    }
+    opacityWater = 1. - (1. - opacityWater) * transmittance * (1. - fresnel * openSky);
 
     // Reuse shadowed direct light so sun glitter disappears in the shade of a bridge.
     float lit = clamp(reflectedLight.directDiffuse.r * PI /

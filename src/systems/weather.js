@@ -142,7 +142,10 @@ export class Weather {
     let coldHere = 0, dryHere = 0;
     if (cx >= 0 && cz >= 0 && cx < W.size && cz < W.size) {
       const bi = W.biomeAt(cx, cz);
-      coldHere = bi === 9 ? 1 : bi === 2 ? Math.min(1, Math.max(0, (W.heightAt(cx, cz) - W.sea - 14) / 8)) : 0;
+      if (bi === 9) coldHere = 1;
+      else if (W.format >= 9 && (bi === 2 || bi === 0)) {
+        coldHere = Math.min(1, Math.max(0, (W.heightAt(cx, cz) - W.sea - 62) / 44));
+      } else if (bi === 2) coldHere = Math.min(1, Math.max(0, (W.heightAt(cx, cz) - W.sea - 14) / 8));
       dryHere = bi === 6 ? 1 : 0;
     }
     this.cold = lerp(this.cold, coldHere, Math.min(1, dt * 0.5));

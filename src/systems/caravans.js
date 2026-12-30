@@ -9,6 +9,7 @@
 // zombies go for caravans — or rob them, which means war with their town.
 import { B, BLOCKS, LOG_BLOCKS, LEAF_BLOCKS, isWater } from '../core/blocks.js';
 import { RESOURCE_LABELS } from '../core/items.js';
+import { TARN } from '../world/mountains.js';
 import { mulberry32 } from '../core/rng.js';
 import { soldierTypes, pick } from './rivals.js';
 import * as THREE from 'three';
@@ -48,6 +49,26 @@ export const BUYS = [
 const LOTS = 3;                   // lots of each good per day (sold and bought)
 
 const sideways = (a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; };
+
+// A trade route can bridge the stream at the end of the lake. Follow the
+// shorter shore instead of building a plank causeway across deep water.
+function followShore(pts, gen) {
+  const { cos, sin, cx, cz } = gen;
+  const rx = TARN.radius + 45, rz = TARN.width + 19;
+  const local = ([x,z]) => [((x-cx)*cos + (z-cz)*sin)/rx, ((z-cz)*cos - (x-cx)*sin - TARN.centre)/rz];
+  const inside = point => Math.hypot(...local(point)) < 1;
+  const start = pts.findIndex(inside), end = pts.findLastIndex(inside);
+  if (start < 1 || end >= pts.length-1) return;
+  const [ax, az] = local(pts[start-1]), [bx, bz] = local(pts[end+1]);
+  const a = Math.atan2(az,ax), arc = Math.atan2(ax*bz-az*bx, ax*bx+az*bz);
+  const shore = [], n = Math.ceil(Math.abs(arc)*rx/16);
+  for (let k=1; k<n; k++) {
+    const t = a + arc*k/n;
+    const u = rx*Math.cos(t), v = TARN.centre + rz*Math.sin(t);
+    shore.push([Math.round(cx + u*cos - v*sin), Math.round(cz + u*sin + v*cos)]);
+  }
+  pts.splice(start, end - start + 1, ...shore);
+}
 
 export class Caravans {
   constructor(game) {
@@ -100,6 +121,7 @@ export class Caravans {
         const off = env * (w1 * Math.sin(Math.PI * t) + w2 * Math.sin(Math.PI * t * f2 * 2 + ph) * env);
         pts.push([Math.round(A[0] + (Bp[0] - A[0]) * t + sx * off), Math.round(A[1] + (Bp[1] - A[1]) * t + sz * off)]);
       }
+      if (world.format >= 9) followShore(pts, gen);
       this.roads.push({ a, b, pts });
       for (let k = 0; k < pts.length - 1; k++) {
         const [ax, az] = pts[k], [bx, bz] = pts[k + 1];
@@ -151,7 +173,9 @@ export class Caravans {
         set(sea + 1, B.PLANKS);
         for (let yy = sea + 2; yy < sea + 6; yy++) if (w.rawGet(x, yy, z)) set(yy, 0);
       } else if (y > 0) {
-        set(y, B.PATH);
+        // High passes retain the colour of the local scree and snowpack.
+        const trail = w.format >= 9 && y >= sea + 68;
+        if (!trail || w.rawGet(x, y, z) !== B.SNOW) set(y, trail ? B.GRAVEL : B.PATH);
         for (let yy = y + 1; yy < y + 16; yy++) {
           const id = w.rawGet(x, yy, z);
           if (id && (!BLOCKS[id]?.solid || LOG_BLOCKS.has(id) || LEAF_BLOCKS.has(id))) set(yy, 0);

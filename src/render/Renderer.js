@@ -303,7 +303,9 @@ export class Renderer {
     worldUniforms.uBlockLightStrength.value = 1.1 + night * 0.6;
     this.renderer.toneMappingExposure = 1.0 + night * 0.25;
     worldUniforms.uSea.value = this.game.world?.sea ?? 20;
-    worldUniforms.uSnowLine.value = this.game.world?.format >= 7 ? 45 : 32;
+    const format = this.game.world?.format ?? 1;
+    worldUniforms.uMountainBelts.value = format >= 9;
+    worldUniforms.uSnowLine.value = format >= 9 ? 116 : format >= 7 ? 45 : 32;
     this.sky.baseY = (this.game.world?.sea ?? 20) - 20;      // cloud decks sit at the same height above the sea in every world
     this.sky.update(dt, this.camera.position, this.sunDir, c, night, this.game.time, W);
     if (this.sky.ultra) {

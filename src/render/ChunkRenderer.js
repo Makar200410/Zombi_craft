@@ -63,7 +63,7 @@ export class ChunkRenderer {
         for (const key of this.inflight.keys()) this.world.dirty.add(key);
         this.inflight.clear(); this.ready.length = 0;
       };
-      this.mesher.postMessage({ t: 'init', size: w.size, height: w.height, sea: w.sea, chunksX: w.chunksX, uvs });
+      this.mesher.postMessage({ t: 'init', size: w.size, height: w.height, sea: w.sea, format: w.format, chunksX: w.chunksX, uvs });
     } catch (e) { this.mesher = null; }
   }
   /** Sends a section to the mesh worker: its chunk and the 8 around it, only the layers the mesher looks at. */

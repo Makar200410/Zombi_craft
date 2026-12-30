@@ -106,6 +106,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
 
   const P = new Array(12), UV = new Array(8), L = new Array(16);
   const aoArr = [0, 0, 0, 0];
+  const normalCache = ultra && !rounded && world.format >= 9 && y1 > world.sea + 13 ? new Map() : null;
   let skySeen = 0;
 
   for (let y = y0; y < y1; y++) for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
@@ -158,7 +159,10 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       if (foliage && nb === id && (f & 1)) continue;
       // tile uv
       const alpineSnow = ultra && id === B.SNOW && y > world.sea + 25;
-      const t = uvOf(isLiquid && !isLava ? 'water' : alpineSnow ? 'snow' : def.tiles[F.tile]);
+      // On a single step the turf follows the slope. Taller cliffs expose soil.
+      const turf = world.format >= 9 && id === B.GRASS && F.n[1] === 0 &&
+        y > world.sea + 4 && get(nx, ny - 1, nz) === B.GRASS;
+      const t = uvOf(isLiquid && !isLava ? 'water' : alpineSnow ? 'snow' : turf ? def.tiles.top : def.tiles[F.tile]);
       // Break up repeating grass tiles. Noise in world coordinates groups the short tufts
       // across chunk seams, without adding any plants to the world's block data.
       let turn = foliage ? Math.floor(hash2(x, z, y * 71 + f) * 4) : 0;
@@ -233,10 +237,10 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
           bevelFace(solid, occ, x, y, z, F, P, UV, L, flip)) continue;
       // Smooth distant highland lighting over stairs. Each vertex has the same
       // density gradient on either side of the chunk border. No collision changes.
-      const slope = ultra && !rounded && ROCK.has(id) && y > world.sea + 13;
+      const slope = ultra && !rounded && y > world.sea + 13 && (ROCK.has(id) || (normalCache && id === B.GRASS));
       if (slope) for (let i = 3; i < 16; i += 4) L[i] = -1;
       bucket.quad(P, F.n, UV, L, flip);
-      if (slope) smoothSlope(bucket, P, occ);
+      if (slope) smoothSlope(bucket, P, occ, normalCache);
     }
     // Cosmetic branch-tip clusters at the outside of a canopy. No world data,
     // collision, harvesting or chunk generation changes. One bounded cluster per leaf cell.
@@ -330,18 +334,31 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
 }
 
 // The outward normal is the gradient of the eight surrounding solid/air cells.
-function smoothSlope(bucket, p, occ) {
+function smoothSlope(bucket, p, occ, cache) {
   for (let k = 0; k < 12; k += 3) {
     const x = p[k], y = p[k+1], z = p[k+2];
+    const j = bucket.nrm.length - 12 + k;
+    // Reuse the normal shared by up to six faces. These are integer corners
+    // within one section, so five bits per horizontal coordinate suffice.
+    const key = (x & 31) + 32*(z & 31) + 1024*y;
+    const cached = cache?.get(key);
+    if (cached !== undefined) {
+      for (let n = 0; n < 3; n++) bucket.nrm[j+n] = bucket.nrm[cached+n];
+      continue;
+    }
     let nx = 0, ny = 0, nz = 0;
     for (let i = 0; i < 8; i++) {
       const a = i & 1, b = (i >> 1) & 1, c = i >> 2;
-      if (!occ(x-a, y-b, z-c)) continue;
-      nx += 2*a-1; ny += 2*b-1; nz += 2*c-1;
+      const dx = 2*a-1, dy = 2*b-1, dz = 2*c-1;
+      let weight = occ(x-a, y-b, z-c);
+      // The worker includes a two-block margin. Sample one extra cell
+      // on each axis to soften the horizontal stripes of a terraced slope.
+      if (cache) weight += occ(x-a-dx, y-b, z-c) + occ(x-a, y-b-dy, z-c) + occ(x-a, y-b, z-c-dz);
+      nx += dx*weight; ny += dy*weight; nz += dz*weight;
     }
     const length = Math.sqrt(nx*nx + ny*ny + nz*nz);
     if (!length) continue;
-    const j = bucket.nrm.length - 12 + k;
+    cache?.set(key, j);
     bucket.nrm[j] = nx / length;
     bucket.nrm[j+1] = ny / length;
     bucket.nrm[j+2] = nz / length;

@@ -38,6 +38,7 @@ function holed(params, uni, world = null) {
       sh.uniforms.uCloudNoise = worldUniforms.uCloudNoise;
       sh.uniforms.uSea = worldUniforms.uSea;
       sh.uniforms.uSnowLine = worldUniforms.uSnowLine;
+      sh.uniforms.uMountainBelts = worldUniforms.uMountainBelts;
       sh.vertexShader = 'varying float vIncline;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvIncline = normal.y;');
       sh.fragmentShader = 'varying float vIncline;\n' + alpineColour + sh.fragmentShader;
     }

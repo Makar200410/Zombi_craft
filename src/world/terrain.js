@@ -1,3 +1,4 @@
+import { canopy } from './mountains.js';
 import { landmark } from './landmarks.js';
 import { B, BIOME_BLOCKS } from '../core/blocks.js';
 import { Simplex, mulberry32, hash2 } from '../core/rng.js';
@@ -118,6 +119,14 @@ export class TerrainGen extends TerrainGenV2 {
     if (b === 6) return top === B.SAND && r < 0.006 && dist > 40 ? () => { const t = trnd(); cactus(world, x, h + 1, z, 1 + Math.floor(t() * 3)); } : null;
     if (b === 7) return top === B.DRY_GRASS && r < 0.007 && dist > 30 ? () => acacia(world, x, h + 1, z, trnd()) : null;
     if (b === 8) return (top === B.GRASS || top === B.MUD) && r < 0.03 && dist > 30 ? () => swampOak(world, x, h + 1, z, trnd()) : null;
+    if (world.format >= 9 && dist > 30 && (b === 1 || b === 2 || b === 5 || b === 9)) {
+      if (r >= .046 * canopy(b, h - this.sea) || (top !== B.GRASS && top !== B.SNOW)) return null;
+      const t = trnd();
+      const pine = b === 9 || t() < Math.min(1, Math.max(0, (h - this.sea - 14) / 20));
+      const grow = pine ? spruce : b === 5 || t() < .22 ? birch : oak;
+      return () => grow(world,x,h+1,z,t);
+    }
+    if (world.format >= 9 && b === 0 && h > this.sea + 40) return null;
     if (b === 9) return top === B.SNOW && r < 0.012 && dist > 30 ? () => spruce(world, x, h + 1, z, trnd()) : null;
     if (top !== B.GRASS && top !== B.SNOW) return null;
     const treeChance = b === 1 ? 0.045 : b === 5 ? 0.04 : b === 2 ? 0.03 : (dist < 26 ? 0 : 0.006);
@@ -198,8 +207,9 @@ export class TerrainGen extends TerrainGenV2 {
           id = (b === 3) ? B.SAND : (b === 4 && depth < 2 ? B.GRAVEL : B.DIRT);
           if (b === 6) id = depth < 3 ? (mesa ? B.RED_SAND : B.SAND) : B.SANDSTONE;
           if (b === 8 && depth < 2) id = B.MUD;
-          if (b === 2 && h > SEA + 21) id = B.STONE;
-          if (world.format >= 7 && b === 2 && depth <= 2 && h > SEA + 56 && this.surfaceTop(x, z, h, b) === B.SNOW) id = B.SNOW;
+          if (b === 2 && h > SEA + (world.format >= 9 ? 68 : 21)) id = B.STONE;
+          if (world.format >= 9 && b === 9 && h > SEA + 80) id = depth <= 2 ? B.SNOW : B.STONE;
+          if (world.format >= 7 && world.format < 9 && b === 2 && depth <= 2 && h > SEA + 56 && this.surfaceTop(x, z, h, b) === B.SNOW) id = B.SNOW;
         } else if (b === 6 && depth < 12) id = B.SANDSTONE;
         else if (depth < 9 && cv < 0.5 - depth * 0.05) id = B.DIRT;      // dirt pockets just below the soil
         if (mesa && depth > 0 && y > SEA) id = (y % 5) < 2 ? B.RED_SAND : (y % 5 === 2 ? B.SAND : B.SANDSTONE);
@@ -344,6 +354,11 @@ export class TerrainGen extends TerrainGenV2 {
         else if (b === 7) { if (r2 < 0.14) blocks[above] = B.TALL_GRASS; else if (r2 < 0.16) blocks[above] = B.DEAD_BUSH; }
         else if (b === 8) { if (h >= SEA && r2 < 0.2) blocks[above] = B.REEDS; else if (top === B.GRASS && r2 < 0.32) blocks[above] = B.TALL_GRASS; else if (r2 < 0.335) blocks[above] = B.MUSHROOM; }
         else if (b === 4) { if (r < 0.04) blocks[above] = B.DEAD_BUSH; }
+        else if (world.format >= 9 && b === 0 && h > SEA + 40 && top === B.GRASS) {
+          const bloom = this.n4.noise2(x/12, z/12);
+          if (r2 < .19) blocks[above] = B.TALL_GRASS;
+          else if (r2 < .24 + .12 * bloom) blocks[above] = bloom > .42 ? B.FLOWER_YELLOW : B.FLOWER_RED;
+        }
         else if (top === B.GRASS) {
           if (r2 < 0.16) blocks[above] = B.TALL_GRASS;
           else if (r2 < 0.175) blocks[above] = B.FLOWER_RED;
@@ -388,6 +403,7 @@ export class TerrainGen extends TerrainGenV2 {
       if (!c || c.dist < 40 || c.h < this.sea - 1) continue;
       const x = x0 + (i & 15), z = z0 + (i >> 4), j = i + 256 * c.h;
       const id = blocks[j], above = blocks[j + 256];
+      if (this.world.format >= 9 && id === B.SNOW && c.h > this.sea + 130) continue;
       if (c.b === BIOME.BIRCH && above === B.BIRCH_LOG && hash2(x, z, this.seed + 673) < .35) {
         if (id === B.GRASS) blocks[j] = B.HONEY_AMBER;
         continue;

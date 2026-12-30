@@ -13,12 +13,14 @@ export function distantTrees(data, uni) {
     fog: true,
     uniforms: {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      uMountainBelts: worldUniforms.uMountainBelts,
       uHole: uni.hole, uSq: uni.sq, uSun: worldUniforms.uSunDir, uPower: worldUniforms.uSunPower,
       uVibrance: worldUniforms.uVibrance, uSky: worldUniforms.uSkyLight, uSnow: worldUniforms.uSnowCover, uNoise: worldUniforms.uCloudNoise,
     },
     vertexShader: /* glsl */`
       #include <fog_pars_vertex>
       uniform vec3 uHole, uSq, uSun;
+      uniform bool uMountainBelts;
       attribute vec4 tree;
       varying vec2 v;
       varying float pine, tone, sideLight;
@@ -34,7 +36,8 @@ export function distantTrees(data, uni) {
         tone = fract(abs(tree.w) * 14.12);
         vec3 right = normalize(vec3(viewMatrix[0].x, 0., viewMatrix[2].x));
         sideLight = dot(right, uSun);
-        pos += (right * v.x * mix(.97, .6, pine) + vec3(0.,v.y,0.)) * abs(tree.w);
+        float stretch = uMountainBelts ? mix(1.13, 1.56, pine) : 1.;
+        pos += (right * v.x * mix(.97, .6, pine) + vec3(0.,v.y * stretch,0.)) * abs(tree.w);
         vec4 mvPosition = viewMatrix * vec4(pos,1.);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -42,6 +45,7 @@ export function distantTrees(data, uni) {
     fragmentShader: /* glsl */`
       #include <fog_pars_fragment>
       uniform sampler2D uNoise;
+      uniform bool uMountainBelts;
       uniform float uPower, uSky, uSnow, uVibrance;
       varying vec2 v;
       varying float pine, tone, sideLight;
@@ -50,8 +54,15 @@ export function distantTrees(data, uni) {
         float tier = fract(v.y * 6. + tone + n * .8);
         float radius = mix(.45 - pow(abs(v.y - .56), 2.) * 2.2,
           (.99 - v.y) * (.53 - .185 * tier), pine) + n * .53;
+        if (uMountainBelts && pine > .5) {
+          float bough = fract(v.y * (4. + tone * 2.) + abs(v.x) * .68 + n * .5);
+          radius = (1. - v.y) * (.56 - .24 * bough + n * .4) * smoothstep(.08, .20, v.y);
+        }
         if (abs(v.x) > max(.016, radius)) discard;
-        vec3 base = mix(vec3(.066,.157,.022), vec3(.018,.083,.029), pine);
+        // Dense firs read as a cool, dark canopy even on sunlit slopes.
+        vec3 fir = uMountainBelts ? mix(vec3(.014,.043,.028), vec3(.044,.094,.035), tone)
+                                 : vec3(.018,.083,.029);
+        vec3 base = mix(uMountainBelts ? vec3(.042,.083,.024) : vec3(.066,.157,.022), fir, pine);
         base *= 1. + vec3(.42,.86,-.26) * (uVibrance - 1.);
         base = mix(base, vec3(.72, .78, .88), uSnow * v.y);
         float shine = clamp(v.y + 1.6 * v.x * sideLight + n + tone * .25, 0., 1.);

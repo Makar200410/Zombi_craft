@@ -1,13 +1,13 @@
 // Each ring samples the same terrain at a different scale.
 export const HORIZON_LEVELS = {
   // The far grid still covers 6144 blocks when snapped and off-centre.
-  // Keep all four rings below the previous two-ring geometry budget.
+  // The second ring also covers the distant peaks reflected by alpine lakes.
   ultra: [
-    { step: 2, n: 200, drop: 0.7 }, { step: 8, n: 148, drop: 1.6 },
+    { step: 2, n: 200, drop: 0.7 }, { step: 8, n: 208, drop: 1.6 },
     { step: 28, n: 144, drop: 3 }, { step: 96, n: 176, drop: 5 },
   ],
   ultraHigh: [
-    { step: 2, n: 224, drop: 0.7 }, { step: 6, n: 232, drop: 1.4 },
+    { step: 2, n: 224, drop: 0.7 }, { step: 7, n: 238, drop: 1.4 },
     { step: 24, n: 184, drop: 3 }, { step: 96, n: 224, drop: 5 },
   ],
   high: [{ step: 4, n: 192, drop: 0.7 }, { step: 16, n: 192, drop: 3 }],

@@ -16,7 +16,8 @@ export { SEA_LEVEL };
  * 5 = alpine ridges and spreading oak crowns,
  * 6 = wild landmarks, walk-in caves and mixed northern forests,
  * 7 = high mountain chains and glacial valleys with rivers,
- * 8 = regional deposits and guarded treasure caves.
+ * 8 = regional deposits and guarded treasure caves,
+ * 9 = long mountain ranges with forest, grassland, scree and snow belts.
  */
 export const WORLD_FORMATS = {
   1: { size: 1216, height: 64, sea: SEA_LEVEL },
@@ -27,8 +28,9 @@ export const WORLD_FORMATS = {
   6: { size: 16384, height: 384, sea: 320 },
   7: { size: 16384, height: 448, sea: 320 },
   8: { size: 16384, height: 448, sea: 320 },
+  9: { size: 16384, height: 576, sea: 320 },
 };
-export const WORLD_FORMAT = 8;
+export const WORLD_FORMAT = 9;
 
 const LIGHT_BLOCKING = new Uint8Array(256);
 const EMIT = new Uint8Array(256);
