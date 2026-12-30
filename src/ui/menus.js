@@ -10,6 +10,7 @@ import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
 import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
 import { browserInvitation, browserInvitationRelation, browserInvitationRole } from '../net/browserPeer.js';
+import { partyRoleLabel } from '../net/snapState.js';
 
 // Menu symbols use the same line weight and viewbox as the field controls.
 const symbols = {
@@ -72,6 +73,8 @@ export class Menus {
     this.game.bus.on('net:changed', () => {
       const count = this.root.querySelector('[data-net-players]');
       if (count) count.textContent = String(this.game.net.players?.size || 0);
+      const roster = this.root.querySelector('[data-net-roster]');
+      if (roster) roster.replaceChildren(...((this.game.net.partyRoster?.() || []).map(p => h('div.zc-net-player', h('span.zc-net-dot.on'), h('b', p.name), h('small', partyRoleLabel(p.role) + (p.town ? ` · ${p.town}` : '') + (p.clan ? ` · ${p.clan}` : ''), p.doctrine ? h('span', ` · ${p.doctrine} · цель ${p.goalProgress ?? 0}%`) : null)))));
     });
   }
   click() { this.game.audio?.play?.('ui_click'); }
@@ -520,12 +523,15 @@ export class Menus {
   _netButton() {
     const net = this.game.net;
     if (!net || net.isClient) return null;
+    const rows = net.partyRoster?.() || [];
+    const rosterBox = h('div.zc-net-roster', { 'data-net-roster': '' }, rows.map(p => h('div.zc-net-player', h('span.zc-net-dot.on'), h('b', p.name), h('small', partyRoleLabel(p.role) + (p.town ? ` · ${p.town}` : '') + (p.clan ? ` · ${p.clan}` : ''), p.doctrine ? h('span', ` · ${p.doctrine} · цель ${p.goalProgress ?? 0}%`) : null))));
     if (net.isHost) {
       const n = net.players?.size || 0;
       const addresses = net.addresses || [];
       const share = hostBridge()?.shareAddress;
       return h('div.zc-net-box',
         h('div', h('b', 'Мир открыт для сети'), ' · гостей: ', h('span', { 'data-net-players': '' }, String(n))),
+        rosterBox,
         net.ws?.invite ? null : h('div.zc-note', 'Друзья вводят этот адрес в меню «Сетевая игра». Держите игру открытой на устройстве хозяина.'),
         ...addresses.map(address => h('div.zc-row',
           h('b', address),
