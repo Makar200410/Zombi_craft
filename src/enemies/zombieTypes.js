@@ -129,6 +129,26 @@ export const ZOMBIE_TYPES = {
     hat: 'crown', hatColor: 0xe8c040, boss: true, hover: 0.4, boltCd: 1.8, boltDmg: 16, raiseCd: 9, armor: 0.25, cave: true,
     skinBase: 'necromancer', tint: [0x8ab0d0, 0.45], glow: 0x2040a0,
   },
+  // Surface cave guardians. Keep the entrance, loot and return path intact.
+  draugr: {
+    base: 'walker', name: 'Драугр', hp: 46, speed: 1.85, dmg: 8, cd: 1.4, reach: 1.2, blockDps: 0, bldDmg: 0,
+    height: 1.87, width: 1.05, radius: .32, aggro: 15, knock: 3, eye: 0x4edfff, groanPitch: .69, loot: .65,
+    cave: true, armor: .16, immune: 'frost', hitSlow: 1, skinBase: 'walker', tint: [0x8eb9bb, .82], bones: true,
+    trail: [0xb1dff1, 0x82abc9],
+  },
+  rime_wisp: {
+    base: 'spitter', name: 'Дух инея', hp: 40, speed: 2.2, dmg: 5, cd: 1.3, reach: .8, blockDps: 0, bldDmg: 0,
+    height: 1.5, width: .83, radius: .31, aggro: 14, knock: 1, eye: 0x88ecff, groanPitch: 1.75, loot: .5,
+    cave: true, immune: 'frost', model: { kind: 'wisp', size: 1.5 }, trail: [0x8fefff, 0xe5fcff],
+    keep: [3, 9], spitCd: 2.65, spitDmg: 6, proj: 'ice_shard', spell: { speed: 22, slow: 1.3 },
+  },
+  ember_sentinel: {
+    base: 'spitter', name: 'Пепельный страж', hp: 58, speed: 1.28, dmg: 8, cd: 1.6, reach: 1, blockDps: 0, bldDmg: 0,
+    height: 1.9, width: 1.38, radius: .43, aggro: 14, knock: 4, eye: 0xffaa32, groanPitch: .58, loot: .75,
+    cave: true, armor: .18, immune: 'fire', skinBase: 'brute', tint: [0x52251e, .87], glow: 0xff5114,
+    trail: [0xff811c, 0xff4616, 0xffcc58], keep: [3, 9], spitCd: 3.4, spitDmg: 7, proj: 'fireball',
+    spell: { speed: 15, burn: 1, splash: 1.65, breakBlocks: false },
+  },
   // ---- people of the rival villages (src/systems/rivals.js). `human`: a villager skin, a weapon in hand, no
   //      undead eyes or groans; `job` picks the outfit. Folk are peaceful until their village is at war.
   folk: {

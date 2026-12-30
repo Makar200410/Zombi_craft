@@ -40,6 +40,12 @@
 .zc-hud .zc-chip img { width:20px; height:20px; }
 .zc-hud .zc-minimap { border-radius:13px; border:2px solid #18282a; outline:1px solid var(--hud-line); }
 .zc-hud .zc-minimap-frame { border:1px solid #efcd85b8; background:none; }
+.zc-map-region {
+  position:absolute; z-index:2; bottom:4px; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:calc(100% - 9px); padding:2px 6px; border-radius:4px;
+  background:#0b191ddd; color:#ffe4ad; text-align:center; font:700 11px/1.15 var(--f-body);
+  pointer-events:none;
+}
 .zc-hud .zc-minimap-n { background:#0b191dcc; padding:1px 5px; border-radius:4px; color:#ffe4ad; }
 .zc-hud .zc-day { font:700 19px var(--f-body); letter-spacing:0; color:var(--hud-gold); }
 .zc-hud .zc-clock { padding:7px 10px; }

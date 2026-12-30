@@ -310,8 +310,8 @@ export class Renderer {
       worldUniforms.uCloudDeck.value.set(drift.x, drift.y, this.camera.position.y + clouds.uHeight.value, clouds.uCover.value);
     }
     this.sky.group.visible = cave < 0.95;
-    worldUniforms.uLamp.value = cave;
-    if (cave > 0) worldUniforms.uLampPos.value.copy(this.camera.position);
+    worldUniforms.uLamp.value = this.keyLight.visible ? this._lamp : cave;
+    if (worldUniforms.uLamp.value > 0) worldUniforms.uLampPos.value.copy(this.camera.position);
     if (this.keyLight.visible) {
       worldUniforms.uBlockLightColor.value.setRGB(1.0, 0.61, 0.31);
       worldUniforms.uBlockLightStrength.value = .86 + night * .42;
@@ -323,18 +323,26 @@ export class Renderer {
   /** 0 on the surface … 1 deep underground (eased), from how far the camera is below the ground of its column. */
   _caveFactor(dt) {
     const w = this.game.world, cam = this.camera.position;
-    let target = 0, hell = 0;
+    let target = 0, hell = 0, entrance = 0;
     if (w && this.game.mode !== 'command') {
       const x = Math.floor(cam.x), z = Math.floor(cam.z);
       if (x >= 0 && z >= 0 && x < w.size && z < w.size) {
         const depth = w.heightAt(x, z) - cam.y;
         target = Math.min(1, Math.max(0, (depth - 5) / 10));
+        // The lamp comes on in shallow tunnels before the sky fades.
+        // Daylight in open pits and buildings above ground keep it off.
+        if (this.keyLight.visible && depth > 0 && depth < 15) {
+          const sky = w.getLight(x, Math.floor(cam.y), z) >> 4;
+          entrance = THREE.MathUtils.smoothstep(depth, 0, 6) * (1 - THREE.MathUtils.smoothstep(sky, 1, 11));
+        }
         if (w.format >= 3 && cam.y < 92) hell = 1;
       }
     }
     const k = Math.min(1, dt * 1.5);
     this._cave = (this._cave || 0) + (target - (this._cave || 0)) * k;
     this._hell = (this._hell || 0) + (hell - (this._hell || 0)) * k;
+    this._lamp = THREE.MathUtils.lerp(this._lamp || 0, Math.max(entrance, target), Math.min(1, dt * 6));
+    if (this._lamp < .001) this._lamp = 0;
     return this._cave;
   }
 

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Entity } from '../entities/Entity.js';
 import { HumanoidModel } from '../entities/HumanoidModel.js';
 import { CreatureModel } from './CreatureModel.js';
+import { equipGuardian } from './caveGuardians.js';
 import { B, BLOCKS, LEAF_BLOCKS } from '../core/blocks.js';
 import { ZOMBIE_TYPES } from './zombieTypes.js';
 import { CONSTRUCTION } from './flowfield.js';
@@ -124,7 +125,8 @@ export class Zombie extends Entity {
     this.visual = new THREE.Group();          // offset group (emerge / hover / dissolve)
     this.visual.add(this.model.group);
     this.object3d.add(this.visual);
-    if (this.human) this.eyes = []; else this._addEyes();
+    if (this.human || T.model?.kind === 'wisp') this.eyes = []; else this._addEyes();
+    if (type === 'draugr' || type === 'ember_sentinel') equipGuardian(this.model, type === 'ember_sentinel');
     if (this.base === 'necromancer' && !T.model) this._addNecroProps();
     if (T.hunch && !T.model) { this.visual.rotation.x = T.hunch * 0.85; }
     if (T.glow) { this.model.material.emissive.setHex(T.glow); this.model.material.emissiveIntensity = 0.55; }
@@ -320,7 +322,12 @@ export class Zombie extends Entity {
     if (T.noSlow) this.slowTimer = 0;
     if (T.trail && !this.far) {
       this.trailT -= dt;
-      if (this.trailT <= 0) { this.trailT = 0.12; game.particles?.emit({ pos: this.center, box: 0.3, count: 1, colors: T.trail, additive: this.type === 'burning', speed: 0.4, dir: { x: 0, y: this.type === 'burning' ? 1.5 : -0.4, z: 0 }, gravity: this.type === 'burning' ? -1 : 2, life: 0.7, size: 0.16 }); }
+      if (this.trailT <= 0) {
+        this.trailT = 0.12;
+        const rising = this.type === 'burning' || T.proj === 'fireball';
+        game.particles?.emit({ pos: this.center, box: 0.3, count: 1, colors: T.trail, additive: rising || !!T.spell, speed: 0.4,
+          dir: { x: 0, y: rising ? 1.5 : -0.4, z: 0 }, gravity: rising ? -1 : 2, life: 0.7, size: 0.16 });
+      }
     }
   }
 
@@ -1007,12 +1014,14 @@ export class Zombie extends Entity {
       }
     }
 
-    // --- spitter: lob acid
+    // --- ranged attacks. Account for both wind-up and spell flight time.
     if (this.base === 'spitter') {
       this.spitT -= dt;
       let aim = null;
-      if (tgt && tgtDist < T.keep[1] + 3 && this.losOk) aim = tgt.position.clone().add(_v.set(tgt.velocity.x * 0.6, 0.9, tgt.velocity.z * 0.6));
-      else if (!tgt && this.bTarget && this.velocity.lengthSq() < 0.3) aim = buildingCenter(this.bTarget);
+      if (tgt && tgtDist < T.keep[1] + 3 && this.losOk) {
+        const lead = T.spell ? .3 + tgtDist / T.spell.speed : .6;
+        aim = tgt.position.clone().add(_v.set(tgt.velocity.x * lead, 0.9, tgt.velocity.z * lead));
+      } else if (!tgt && this.bTarget && this.velocity.lengthSq() < 0.3) aim = buildingCenter(this.bTarget);
       if (aim && this.spitT <= 0 && T.proj !== null) {
         this.spitT = T.spitCd * (0.85 + Math.random() * 0.3);
         if (tgt && aim) this._strikeT = game.time;
@@ -1149,11 +1158,12 @@ export class Zombie extends Entity {
     const combat = game.combat;
     let done = false;
     if (combat && typeof combat.fireProjectile === 'function') {
-      try { done = !!combat.fireProjectile(proj, this, from, aim, { damage: dmg, faction: this.rivalId !== null ? 'rival' : 'undead' }); } catch (e) { done = false; }
+      try { done = !!combat.fireProjectile(proj, this, from, aim, { ...this.T.spell, damage: dmg, faction: this.rivalId !== null ? 'rival' : 'undead' }); } catch (e) { done = false; }
     }
-    if (!done) game.waves?.projectiles?.fire('acid', this, from, aim, { damage: dmg });
+    if (!done && !this.T.spell) game.waves?.projectiles?.fire('acid', this, from, aim, { damage: dmg });
+    if (this.T.spell) game.audio?.play(proj === 'fireball' ? 'fireball_cast' : 'frost_cast', { pos: from, volume: .65 });
     if (proj === 'arrow') { game.audio?.play('bow_shoot', { pos: from, volume: 0.6, pitch: 0.85 }); this.model.play('shoot'); }
-    else game.particles?.emit({ pos: from, count: 6, colors: [0x66ff33, 0xaaff55], additive: true, speed: 1.5, life: 0.4, size: 0.18 });
+    else game.particles?.emit({ pos: from, count: 6, colors: this.T.trail || [0x66ff33, 0xaaff55], additive: true, speed: 1.5, life: 0.4, size: 0.18 });
   }
 
   _raise() {

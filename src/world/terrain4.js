@@ -97,8 +97,20 @@ export class TerrainGen4 extends TerrainGen {
     const river = Math.abs(across + 100 + 15 * drift + 6 * fold + 1.5 * this.n.noise2(x/27, z/27));
     const width = 7 + 3 * this.n2.noise2(x/91, z/91);
     const bed = -6 + 8 * smoothstep(0, width + 5, river);
-    const cut = (1 - smoothstep(width + 4, width + 25, river)) * local;
+    let cut = (1 - smoothstep(width + 4, width + 25, river)) * local;
     altitude -= Math.max(0, altitude - bed) * cut;
+    // Behind the village the glacial river broadens into a long tarn. Use
+    // the same coordinates as the valley, with a broken shoreline and shallow
+    // shelves, so that chunks and the distant height map sample one shoreline.
+    if (this.world.format >= 8 && Math.abs(along) < 150 && Math.abs(across + 115) < 85) {
+      const u = (along + drift * 26) / 101;
+      const v = (across + 115 + fold * 6 + drift * 9) / 42;
+      const shore = Math.sqrt(u*u + v*v) + .085 * this.n2.noise2(x/32,z/32) + .036*fold;
+      const lake = 1 - smoothstep(.91, 1.26, shore);
+      const floor = -13 + 11 * smoothstep(.21,.89,shore) + 5 * smoothstep(.89,1.18,shore) + fold;
+      altitude -= Math.max(0, altitude - floor) * lake;
+      cut = Math.max(cut, lake);
+    }
     const blend = smoothstep(74, 96, c.dist);
     c.h = Math.min(this.world.height - 8, Math.round(c.h + (this.sea + altitude - c.h) * blend));
     if (c.h > this.sea + 13 || (mass * blend > .12 && c.h > this.sea + 6)) c.b = 2;

@@ -1,4 +1,5 @@
 import { coat } from '../art/hides.js';
+import { mineralMap, wispCluster } from './caveGuardians.js';
 // Non-human monster bodies (cave spider, slime) with the same interface as HumanoidModel, so the Zombie AI can
 // drive them: group / root / body / head / hand, px, material, play(), update(dt, speed), flash(), setLight().
 import * as THREE from 'three';
@@ -6,13 +7,13 @@ import * as THREE from 'three';
 const ACTIONS = { attack: 0.32, hurt: 0.25, cast: 0.5, shoot: 0.35 };
 
 export class CreatureModel {
-  /** kind: 'spider' | 'slime'; size ~ the creature's height in blocks; tint: body colour. */
+  /** kind: 'spider' | 'slime' | 'wisp'; size ~ the creature's height in blocks; tint: body colour. */
   constructor({ kind = 'spider', size = 0.9, tint = 0x3a3036, width = 1 } = {}) {
     this.kind = kind;
     const px = this.px = size / 16;
     this.group = new THREE.Group();
     this.root = new THREE.Group(); this.group.add(this.root);
-    this.material = new THREE.MeshPhongMaterial({ map: coat(kind, tint), transparent: kind === 'slime',
+    this.material = new THREE.MeshPhongMaterial({ map: kind === 'wisp' ? mineralMap('frost_quartz') : coat(kind, tint), transparent: kind === 'slime',
       opacity: kind === 'slime' ? .73 : 1, shininess: kind === 'slime' ? 66 : 26,
       specular: kind === 'slime' ? 0x99bbaa : 0x3c3530 });
     this.body = new THREE.Group(); this.root.add(this.body);
@@ -23,7 +24,10 @@ export class CreatureModel {
       m.position.set(x * px, y * px, z * px); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
     };
     this.legs = [];
-    if (kind === 'spider') {
+    if (kind === 'wisp') {
+      this.orbit = wispCluster(this.body, this.material);
+      this.orbit(0, 0);
+    } else if (kind === 'spider') {
       const W = 16 * width;
       this.body.position.y = 7 * px;
       box(W * 0.75, 7, 12, this.body, 0, 2, -7);                     // abdomen
@@ -79,7 +83,9 @@ export class CreatureModel {
       lunge = Math.sin(t * Math.PI);
       if (this.actionT >= this.actionDur) this.action = null;
     }
-    if (this.kind === 'spider') {
+    if (this.orbit) {
+      this.orbit(dt, lunge);
+    } else if (this.kind === 'spider') {
       const k = speed > 0.2 ? 1 : 0.15;
       for (const L of this.legs) {
         const ph = this.phase + L.k * 1.6 + (L.side > 0 ? 0 : Math.PI);
@@ -98,7 +104,8 @@ export class CreatureModel {
     }
     if (this.forced === 'die') {
       this.dieT = Math.min(1, this.dieT + dt * 2.2);
-      if (this.kind === 'spider') { this.root.rotation.z = this.dieT * Math.PI; this.root.position.y = this.dieT * 10 * px; }
+      if (this.orbit) { this.body.scale.setScalar(1 - this.dieT * .84); this.body.position.y -= this.dieT * .88; }
+      else if (this.kind === 'spider') { this.root.rotation.z = this.dieT * Math.PI; this.root.position.y = this.dieT * 10 * px; }
       else this.body.scale.set(1 + this.dieT * 0.5, Math.max(0.05, 1 - this.dieT), 1 + this.dieT * 0.5);
     } else { this.root.rotation.z = 0; this.root.position.y = 0; }
     const Lt = this._light || { s: 1, b: 0 };
@@ -109,7 +116,8 @@ export class CreatureModel {
     } else {
       const b = Lt.b * 0.45;
       this.material.color.setRGB(Math.min(1.25, Lt.s + b), Math.min(1.25, Lt.s + b * 0.72), Math.min(1.25, Lt.s + b * 0.42));
-      this.material.emissive.setRGB(0, 0, 0);
+      if (this.orbit) this.material.emissive.setRGB(.36, .66, .94).multiplyScalar(.55 + .42 * lunge);
+      else this.material.emissive.setRGB(0, 0, 0);
     }
   }
   dispose() { this.material.dispose(); }

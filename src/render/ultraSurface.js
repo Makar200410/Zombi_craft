@@ -96,3 +96,59 @@ export const alpineColour = /* glsl */`
   return terrain;
   }
 `;
+
+// Project folds in world space so they carry around corners and across
+// blocks, chunks and bevels. -2 marks natural rock, -1 the far ridges.
+export const rockStrata = /* glsl */`
+  float seep = 0.;
+  if (vLight.w < -1.5 && vViewPosition.z < 40.) {
+    float nearRock = 1. - smoothstep(18., 40., vViewPosition.z);
+    vec2 foldUV = vPos.xz * vec2(.019, .024) + vPos.y * vec2(.011, -.017);
+    float fold = texture2D(uCloudNoise, foldUV).r - .5;
+    vec2 veinUV = vPos.xz * .042 + vPos.y * vec2(.17, .09) + fold * .08;
+    float vein = texture2D(uCloudNoise, veinUV).r - .5;
+    float fissure = 1. - smoothstep(.0, .037, abs(vein + fold * .44 - .045));
+    vec3 pigment = mix(vec3(.77, .88, 1.06), vec3(1.17, 1.02, .85),
+      smoothstep(-.16, .16, fold));
+    pigment *= clamp(1. + .92 * vein - .19 * fissure, .58, 1.34);
+    // Water seeps into shaded fissures even when it isn't raining outside.
+    seep = nearRock * (1. - open) * smoothstep(.01, .22, -fold + .08 * fissure);
+    diffuseColor.rgb *= mix(vec3(1.), pigment, nearRock) * (1. - .22 * seep);
+  }
+`;
+
+// Reconstruct a local direction along the face from the existing voxel
+// light field. Derivatives must run before the light-dependent branch.
+export const localLight = /* glsl */`
+  vec3 sx = -dFdx(vViewPosition), sy = -dFdy(vViewPosition);
+  vec3 slopeX = cross(sy, nonPerturbedNormal);
+  vec3 slopeY = cross(nonPerturbedNormal, sx);
+  vec3 gradient = slopeX * dFdx(vLight.z) + slopeY * dFdy(vLight.z);
+  if (blk > .001 && vViewPosition.z < 36.) {
+    float area = max(1.0e-10, abs(dot(sx, slopeX)));
+    vec3 blockDir = normalize(nonPerturbedNormal + gradient * (11. / area));
+    float detail = 1. - smoothstep(16., 36., vViewPosition.z);
+    float reliefLight = dot(normal - nonPerturbedNormal, blockDir);
+    blk *= 1. + detail * clamp(1.6 * reliefLight, -.53, .53);
+    float glint = max(.0, dot(reflect(-blockDir, normal), normalize(vViewPosition)));
+    float gloss = mix(surface.a, .65, seep);
+    totalEmissiveRadiance += uBlockLightColor * detail * blk * ao * gloss
+      * (.075 + .32 * gloss) * pow(glint, 8. + 46. * gloss);
+  }
+`;
+
+export const minerLamp = /* glsl */`
+  // The lamp hangs slightly below the eye. A warm centre and softer
+  // reflected fill keep relief visible without losing the edges in black.
+  vec3 toLamp = vViewPosition + vec3(.22, -.32, .0);
+  vec3 lampDir = toLamp / max(.001, length(toLamp));
+  float lampN = max(.0, dot(lampDir, normal));
+  float beam = smoothstep(.68, .99, vViewPosition.z / max(.001, ld));
+  float lamp = lk * lk * uLamp * ao * (1. - sky);
+  vec3 direct = vec3(1., .80, .55) * lampN * (.56 + .50 * beam);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * lamp * (vec3(.18, .21, .27) + direct);
+  float gloss = mix(surface.a, .72, seep);
+  float shine = max(.0, dot(reflect(-lampDir, normal), normalize(vViewPosition)));
+  totalEmissiveRadiance += vec3(1., .88, .68) * lamp * gloss * .18
+    * pow(shine, 9. + gloss * 43.);
+`;

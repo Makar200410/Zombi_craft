@@ -120,6 +120,14 @@ const composite = /* glsl */`
           haze *= mix(.72, 1.03, smoothstep(140., 700., dist));
         }
         rgb = mix(rgb, uMist, haze * .74 * uSurface);
+        // Cool suspended dust separates distant galleries from the lamp's
+        // pool of light. Fade to the red fog already used in the underworld.
+        if (uSurface < .99 && dist > 3.) {
+          float depth = 1. - exp(-.055 * (dist - 3.));
+          vec3 dust = mix(vec3(.020, .045, .070), vec3(.148, .060, .018),
+            smoothstep(.01, .13, uMist.r - uMist.b));
+          rgb = mix(rgb, dust, depth * .47 * (1. - uSurface));
+        }
       }
       // Forward scattering is strongest at grazing angles, looking into the sun.
       rgb += uRadiance * light.y * (.003 + .055 * pow(front, 7.0) + .096 * pow(front, 40.0));

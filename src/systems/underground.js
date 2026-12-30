@@ -1,6 +1,7 @@
 // The underground of deep worlds: depth layers the player is told about when going down, treasure chests (in caves,
 // mineshafts and dungeons) whose loot gets better the deeper they lie, the monsters that live down there (they
 // come out of the dark near the player) and the spawner cages and bosses of the dungeons.
+import { CAVES } from '../world/treasureCaves.js';
 import { B, WATER_IDS } from '../core/blocks.js';
 import { ITEMS, RESOURCE_LABELS } from '../core/items.js';
 
@@ -42,6 +43,9 @@ const LOOT = {
 };
 // dungeon chests (tagged by the generator in world.chestTier) are richer than the layer's
 const DUNGEON_LOOT = {
+  barrow: { res: { gold: [3, 7], iron: [4, 8] }, item: .35, pool: ['sword_iron', 'battle_axe', 'crossbow'] },
+  rime: { res: { gold: [3, 7], crystal: [2, 4] }, item: .4, pool: ['staff_frost', 'staff_life', 'pickaxe_iron'] },
+  cinder: { res: { gold: [3, 7], iron: [4, 8], coal: [3, 7] }, item: .4, pool: ['staff_fire', 'battle_axe', 'sword_iron'] },
   dungeon: { res: { gold: [6, 12], iron: [6, 12], crystal: [2, 6], coal: [6, 12] }, item: 0.45, pool: ['sword_iron', 'crossbow', 'battle_axe', 'staff_fire', 'staff_frost', 'sword_crystal', 'pickaxe_iron'] },
   vault: { res: { gold: [14, 26], crystal: [6, 12], iron: [10, 18] }, item: 0.7, pool: ['sword_crystal', 'staff_storm', 'staff_life', 'battle_axe', 'crossbow', 'tome_meteor'] },
   boss: { res: { gold: [30, 50], crystal: [14, 24], iron: [16, 24] }, item: 1, pool: ['tome_meteor', 'staff_storm', 'sword_crystal', 'staff_life', 'staff_frost'] },
@@ -106,7 +110,7 @@ export class Underground {
     const tier = w.chestTier?.get(w.index(x, y, z));
     const L = DUNGEON_LOOT[tier] || LOOT[layer.id] || LOOT.under;
     const got = {};
-    for (const [r, [a, b]] of Object.entries(L.res)) if (Math.random() < 0.8) got[r] = rint(a, b);
+    for (const [r, [a, b]] of Object.entries(L.res)) if (CAVES[tier] || Math.random() < 0.8) got[r] = rint(a, b);
     if (!Object.keys(got).length) got.coal = rint(3, 6);
     g.state.addAll(got);
     if (g.net?.isClient && !g.net.ownVillage) g.net.send({ t: 'loot', res: got });          // the goods go to this player's side on the host
@@ -123,7 +127,8 @@ export class Underground {
       }
     }
     g.state.stats.chests = (g.state.stats.chests || 0) + 1;
-    g.bus.emit('toast', { text: 'Сундук: ' + parts.join(', '), kind: 'good' });
+    const title = CAVES[tier]?.name || 'Сундук';
+    g.bus.emit('toast', { text: title + ' · ' + parts.join(', '), kind: 'good' });
     g.audio?.play('coins', { pos: { x: x + 0.5, y: y + 0.5, z: z + 0.5 }, volume: 0.9 });
     g.audio?.play('quest_done', { volume: 0.5 });
     g.particles?.emit({ pos: { x: x + 0.5, y: y + 0.7, z: z + 0.5 }, count: 30, colors: [0xffe070, 0xfff2b0, 0xffb020], additive: true, speed: 3, dir: { x: 0, y: 3, z: 0 }, gravity: 4, life: 1, size: 0.18 });
@@ -166,7 +171,7 @@ export class Underground {
       this._cageT = 1;
       for (const [i, sp] of w.spawners) {
         const d = Math.min(...anchors.map(a => Math.hypot(sp.x + 0.5 - a.pos.x, sp.y - a.pos.y, sp.z + 0.5 - a.pos.z)));
-        if (d > (sp.boss ? 14 : 20)) continue;
+        if (d > (sp.radius ?? (sp.boss ? 14 : 20))) continue;
         if (w.getBlock(sp.x, sp.y, sp.z) !== B.SPAWNER) { w.spawners.delete(i); continue; }
         if (sp.boss) {
           if (g.state.bossesSlain?.has(sp.key) || mine.some(z => z.bossKey === sp.key)) continue;
@@ -176,7 +181,7 @@ export class Underground {
         }
         sp.t = (sp.t ?? 2) - 1;
         if (sp.t > 0) continue;
-        sp.t = 5 + Math.random() * 4;
+        sp.t = (sp.interval ?? 5) + Math.random() * 4;
         if (mine.filter(z => z.spawnerKey === i).length >= (sp.cap || 3)) continue;
         const z = this._spawnNear(sp.type, sp.x, sp.y, sp.z, 3, sp.hp || 1.4);
         if (z) {

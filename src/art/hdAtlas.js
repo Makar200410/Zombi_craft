@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildAtlasCanvas, getTilePx, TILE_SIZE, FACE as S, GUT as BORDER, SPRITES } from './textures.js';
 
 import { paintMineral } from './hdMinerals.js';
+import { depositSurface } from './deposits.js';
 import { paintBuilding } from './hdBuilding.js';
 import { paintFoliage } from './hdFoliage.js';
 
@@ -32,13 +33,19 @@ function tile(name) {
   return data;
 }
 
-function pack(name, pixels, color, normals, dst, stride) {
-  const [, relief, gloss] = profiles.find(([pattern]) => pattern.test(name)) || [null, 0.9, 0.12];
+function luminance(pixels) {
   const heights = new Float32Array(S * S);
   for (let i = 0; i < heights.length; i++) {
     const p = i * 4;
     heights[i] = (pixels[p] * 0.3 + pixels[p + 1] * 0.6 + pixels[p + 2] * 0.1) / 255;
   }
+  return heights;
+}
+
+function pack(name, pixels, color, normals, dst, stride, deposit) {
+  const [, strength, gloss] = profiles.find(([pattern]) => pattern.test(name)) || [null, 0.9, 0.12];
+  const heights = deposit?.heights ?? luminance(pixels);
+  const relief = deposit ? 1.65 : strength;
   const clamp = SPRITES.has(name) || name === 'ghost';
   const wrap = v => clamp ? Math.max(0, Math.min(S - 1, v)) : (v + S) % S;
   const source = new Uint32Array(pixels.buffer);
@@ -55,7 +62,7 @@ function pack(name, pixels, color, normals, dst, stride) {
       normals[i] = Math.round(127.5 + nx * k);
       normals[i + 1] = Math.round(127.5 + ny * k);
       normals[i + 2] = Math.round(127.5 + k);
-      normals[i + 3] = Math.round(gloss * 255);
+      normals[i + 3] = deposit ? deposit.gloss[row + col] : Math.round(gloss * 255);
     }
   }
 }
@@ -69,9 +76,10 @@ export function hdAtlas() {
   const color = new Uint8Array(width * height * 4), normals = new Uint8Array(color.length);
   const dirt = tile('dirt');
   for (const [name, [u, v]] of rects) {
-    const pixels = name === 'dirt' ? dirt : tile(name);
-    paintFoliage(name, S, pixels, dirt);
-    pack(name, pixels, color, normals, (v * width) * width + u * width, width);
+    const deposit = depositSurface(name);
+    const pixels = deposit?.color ?? (name === 'dirt' ? dirt : tile(name));
+    if (!deposit) paintFoliage(name, S, pixels, dirt);
+    pack(name, pixels, color, normals, (v * width) * width + u * width, width, deposit);
   }
   function texture(data) {
     const map = new THREE.DataTexture(data, width, height);

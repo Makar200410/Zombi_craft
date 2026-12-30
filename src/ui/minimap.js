@@ -1,8 +1,12 @@
 // Minimap: cached low-res terrain (top blocks) + live markers (buildings, villagers, zombies, player).
-import { B, BLOCKS, WATER_IDS } from '../core/blocks.js';
+import { BIOME_NAMES } from '../world/terrain.js';
+import { CAVES } from '../world/treasureCaves.js';
+import { B, BLOCKS, BIOME_BLOCKS, WATER_IDS } from '../core/blocks.js';
 import { h } from './dom.js';
 
 const NAME_COLORS = {
+  meadow_chalk: 0xcebc8b, moss_agate: 0x53785d, blue_granite: 0x687a91, shell_limestone: 0xe3d6aa, ember_basalt: 0x623826,
+  honey_amber: 0xb77a2d, banded_sandstone: 0xcf9157, red_laterite: 0xa05235, peat: 0x503c2c, frost_quartz: 0xb4dfed,
   grass: 0x8c9a68, dirt: 0x7a5a3a, stone: 0x89918a, cobblestone: 0x7c7c7c, sand: 0xdfc897, gravel: 0x8a8280, water: 0x529e9f,
   log: 0x6a4a2a, leaves: 0x38634a, planks: 0xb08850, stone_bricks: 0x9a9a9a, coal_ore: 0x6a6a6a, iron_ore: 0x9a8a7a, gold_ore: 0xb0a060,
   crystal_ore: 0x9a70d0, glass: 0xbfe0ee, thatch: 0xc8a848, roof_tiles: 0xa44a3a, farmland: 0x5a3a20, wheat_0: 0x6a8a30, wheat_1: 0x7a9a30,
@@ -28,8 +32,9 @@ export class Minimap {
   constructor(ui) {
     this.ui = ui; this.game = ui.game;
     this.canvas = h('canvas.zc-minimap-cv');
+    this.region = h('span.zc-map-region');
     this.root = h('div.zc-minimap.ui-i', { title: 'Карта (нажмите, чтобы изменить масштаб)' },
-      this.canvas, h('div.zc-minimap-frame'), h('span.zc-minimap-n', 'С'));
+      this.canvas, h('div.zc-minimap-frame'), h('span.zc-minimap-n', 'С'), this.region);
     this.root.addEventListener('pointerdown', (e) => this.onTap(e));
     this.terrain = document.createElement('canvas');
     this.world = null;
@@ -214,6 +219,18 @@ export class Minimap {
     for (let i = Math.ceil(z0 / 32) * 32; i < z0 + span; i += 32) { x.moveTo(0, mz(i)); x.lineTo(px, mz(i)); }
     x.strokeStyle = 'rgba(255,246,207,.14)'; x.lineWidth = .8 * dpr; x.stroke();
 
+    this.region.hidden = w.format < 8 || cmd || !focus;
+    if (!this.region.hidden) {
+      const fx = Math.floor(focus.x), fz = Math.floor(focus.z);
+      const biome = w.biomeAt(fx,fz);
+      const cave = w._meta(fx,fz)?.grotto;
+      const label = cave && focus.y <= cave.y && focus.y > cave.y-22 ? CAVES[cave.tier].name : BIOME_NAMES[biome];
+      if (label !== this.region.textContent) {
+        this.region.textContent = label;
+        this.root.title = BIOME_NAMES[biome] + ' · ' + BLOCKS[BIOME_BLOCKS[biome]].label +
+          '\nЗолотая арка — вход в пещеру с сокровищами. Нажмите для смены масштаба.';
+      }
+    }
     const p = g.player;
     // A north-up map: the body uses +Z for yaw zero, the camera uses -Z.
     let angle = Math.PI / 2 - (p?.yaw || 0);
@@ -228,6 +245,24 @@ export class Minimap {
       fan.addColorStop(0, 'rgba(255,246,200,.48)'); fan.addColorStop(1, 'rgba(255,246,200,0)');
       x.fillStyle = fan;
       x.beginPath(); x.moveTo(ax, az); x.arc(ax, az, reach, angle - half, angle + half); x.fill();
+    }
+
+    if (w.format >= 8) {
+      // Mark the entrance, never the position of the treasure. Reading the live
+      // chest block also handles a remote hero looting it and saved edits.
+      for (let cz=z0>>4; cz<=Math.min(w.chunksX-1,(z0+span)>>4); cz++) {
+        for (let cx=x0>>4; cx<=Math.min(w.chunksX-1,(x0+span)>>4); cx++) {
+          const site = w.meta[cx + cz*w.chunksX]?.grotto;
+          if (!site) continue;
+          const { chest } = site;
+          if (w.getBlock(chest.x,chest.y,chest.z) !== B.CHEST) continue;
+          x.save();
+          x.translate(mx(site.x+.5),mz(site.z+.5)); x.scale(u,u);
+          x.beginPath(); x.arc(0,0,5,Math.PI,0); x.lineTo(5,3); x.lineTo(-5,3); x.closePath();
+          x.fillStyle = INK; x.fill(); x.lineWidth = 1.7; x.strokeStyle = BRASS; x.stroke();
+          x.rotate(Math.PI/4); x.fillStyle = CREAM; x.fillRect(-1.4,-1.4,2.8,2.8); x.restore();
+        }
+      }
     }
 
     for (const b of g.village?.buildings || []) {

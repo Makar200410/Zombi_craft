@@ -16,3 +16,16 @@ export const HORIZON_LEVELS = {
 export const HAZE = { ultraHigh: 8192, ultra: 6144, high: 1500, medium: 1100 };       // how far the haze lets you see when the horizon is drawn
 
 export const colorByte = value => Math.max(0, Math.min(255, Math.round(value)));
+
+// Water samples the existing second ring, including the terrain hidden
+// beneath the playable chunks. Pack elevation, X/Z normal and canopy tint
+// in one filterable texel. Sea samples (height 0.9) must never count as land.
+export function packReflectionGrid(data, { pos, nor, col }, sea, drop) {
+  for (let i = 0, k = 0; i < pos.length; i += 3, k += 4) {
+    const h = pos[i + 1] + drop - sea;
+    data[k] = h < 1.5 ? 0 : colorByte(h);
+    data[k + 1] = colorByte(127.5 * (1 + nor[i]));
+    data[k + 2] = colorByte(127.5 * (1 + nor[i + 2]));
+    data[k + 3] = colorByte((col[i + 1] - col[i]) * 8);
+  }
+}

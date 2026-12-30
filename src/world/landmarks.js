@@ -1,5 +1,6 @@
 // Rotated, chunk-local wilderness sites with a private random stream.
 import { B, BLOCKS } from '../core/blocks.js';
+import { treasureCave } from './treasureCaves.js';
 import { hash2 } from '../core/rng.js';
 
 export function landmark(gen, x0, z0, cols, blocks, idx) {
@@ -7,6 +8,7 @@ export function landmark(gen, x0, z0, cols, blocks, idx) {
   if (roll >= .33 || !cols[238]) return;
   const cave = roll < .108, X = x0 + 8, Z = z0 + 8;
   const center = cols[136], h = center.h;
+  if (gen.world.format >= 8 && cave) return treasureCave(gen, x0, z0, cols, blocks, idx);
   if (center.b === 6 || center.dist < 52 || h <= gen.sea || h > gen.world.height - 15) return;
   const turn = Math.floor(hash2(X,Z,gen.seed + 166) * 4);
   const dx = [1,0,-1,0][turn], dz = [0,1,0,-1][turn];

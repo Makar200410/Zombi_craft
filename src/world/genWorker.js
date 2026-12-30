@@ -23,7 +23,7 @@ onmessage = (e) => {
   for (const [i, s] of w.spawners) spawners.push([i, s]);
   for (const [i, t] of w.chestTier) chests.push([i, t]);
   const blocks = w.cols[k], light = w.lcols[k], meta = w.meta[k];
-  postMessage({ t: 'chunk', cx, cz, blocks, light, top: meta.top, h: meta.h, b: meta.b, spawners, chests },
+  postMessage({ t: 'chunk', cx, cz, blocks, light, top: meta.top, h: meta.h, b: meta.b, grotto: meta.grotto, spawners, chests },
     [blocks.buffer, light.buffer, meta.top.buffer, meta.h.buffer, meta.b.buffer]);
   // forget everything: every chunk is made from scratch (generation never depends on neighbours' blocks)
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {

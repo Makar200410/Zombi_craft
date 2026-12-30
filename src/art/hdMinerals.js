@@ -5,7 +5,7 @@ import { makeRng, tileNoise2, tileVoronoi } from './pixel.js';
 const rock = {
   stone: [109, 108, 107], dark_stone: [57, 55, 65], bedrock: [68, 66, 72],
   cobblestone: [115, 112, 110], mossy_cobble: [115, 112, 110],
-  obsidian: [32, 24, 48], packed_ice: [151, 191, 224], magma: [50, 40, 44],
+  amethyst: [109, 77, 163], obsidian: [32, 24, 48], packed_ice: [151, 191, 224], magma: [50, 40, 44],
 };
 const earth = {
   dirt: [117, 80, 52], mud: [73, 58, 39], gravel: [83, 79, 75],
@@ -41,7 +41,7 @@ function relief(d, size, heights, strength) {
 
 function stone(name, size, d) {
   const cobble = name === 'cobblestone' || name === 'mossy_cobble';
-  const ice = name === 'packed_ice', glass = name === 'obsidian', lava = name === 'magma';
+  const ice = name === 'packed_ice', glass = name === 'obsidian' || name === 'amethyst', lava = name === 'magma';
   const layered = name === 'dark_stone' || name === 'stone';
   const rand = makeRng(cobble ? 'cobble' : name);
   const [red, green, blue] = rock[name];
@@ -86,6 +86,7 @@ function stone(name, size, d) {
         h += band * .24 - joint * .25;
         warmth *= .57;
       }
+      if (name === 'amethyst') tone += 75 * facet + 43 * seam;
       if (glass) { warmth = -8 * seam; h *= 0.7; }
     }
     height[i] = h;

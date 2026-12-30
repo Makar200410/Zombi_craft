@@ -1,0 +1,38 @@
+// Local species share the herd, hunting and loot systems with farm animals.
+// Dimensions are in sixteenths of a block. A shy animal takes flight at the
+// specified distance, unless the approaching player is crouched.
+export const BIOME_FAUNA = ['hare', 'stag', 'ibex', 'turtle', 'ashHound', 'fox', 'oryx', 'zebra', 'crocodile', 'muskox'];
+export const WILDLIFE = {
+  hare: { name: 'Луговой заяц', hp: 4, speed: 2.2, body: [5, 5, 8], leg: 3, head: [4, 4, 4], radius: .24, height: .78,
+    food: [1, 1], death: 'animal_death', pitch: 1.4, shy: 7, hop: true, legWidth: 1.6,
+    color: 0x997656, nose: 0x55342b, noseSize: [1.4, 1, .8], legColor: 0x775740, tail: [2, 2, 2] },
+  stag: { name: 'Благородный олень', hp: 19, speed: 1.9, body: [9, 9, 17], leg: 12, head: [5, 6, 6], radius: .45, height: 1.72,
+    food: [3, 5], sound: 'horse', death: 'animal_death', pitch: .72, shy: 10, neck: 5, legWidth: 2,
+    color: 0x945131, nose: 0x372a24, noseSize: [3, 2, 3], legColor: 0x503529, tail: [3, 3, 3] },
+  ibex: { name: 'Горный козёл', hp: 16, speed: 1.7, body: [9, 9, 14], leg: 9, head: [6, 6, 6], radius: .39, height: 1.35,
+    food: [2, 3], sound: 'sheep', death: 'animal_death', pitch: .8, jump: 11.6, neck: 2,
+    color: 0x8a7560, nose: 0x403432, noseSize: [4, 2, 2], legColor: 0x493f34, tail: [2, 2, 2] },
+  turtle: { name: 'Морская черепаха', hp: 16, speed: .64, body: [12, 5, 14], leg: 2, head: [5, 4, 5], radius: .46, height: .62,
+    food: [1, 2], death: 'animal_death', pitch: .7, swims: true,
+    color: 0x728252, nose: 0xa99c60, noseSize: [4, 1.5, 1], legColor: 0x596b45 },
+  ashHound: { name: 'Пепельная гончая', hp: 34, speed: 1.9, body: [8, 9, 17], leg: 9, head: [7, 7, 7], radius: .39, height: 1.3,
+    food: [1, 2], sound: 'wolf_growl', hurt: 'wolf_hurt', death: 'wolf_die', pitch: .67,
+    color: 0x3f3740, nose: 0x201a20, noseSize: [4, 3, 4], legColor: 0x302632, tail: [3, 3, 9], eyes: 0xff963a,
+    predator: { dmg: 9, reach: 1.1, cd: 1.2, aggro: 19, run: 3, pack: true, flee: .16 } },
+  fox: { name: 'Рыжая лисица', hp: 8, speed: 2.1, body: [6, 6, 13], leg: 6, head: [6, 5, 5], radius: .3, height: .9,
+    food: [1, 2], hurt: 'wolf_hurt', death: 'wolf_die', pitch: 1.5, shy: 6, lone: true, legWidth: 2,
+    color: 0xc1612a, nose: 0xe9d4b0, noseSize: [3, 2, 3], legColor: 0x372421, tail: [4, 4, 9] },
+  oryx: { name: 'Пустынный орикс', hp: 15, speed: 2, body: [8, 8, 16], leg: 11, head: [5, 6, 6], radius: .4, height: 1.52,
+    food: [2, 4], death: 'animal_death', pitch: .9, shy: 9, neck: 4, legWidth: 2,
+    color: 0xe3cc9e, nose: 0x362824, noseSize: [3, 2, 2], legColor: 0x624633, tail: [1, 1, 8] },
+  zebra: { name: 'Зебра', hp: 18, speed: 1.85, body: [10, 10, 18], leg: 11, head: [6, 7, 6], radius: .47, height: 1.8,
+    food: [3, 4], sound: 'horse', death: 'animal_death', pitch: 1.2, shy: 8, neck: 5,
+    color: 0xede4cf, nose: 0x433934, noseSize: [5, 4, 3], legColor: 0x302a29, tail: [1, 1, 9] },
+  crocodile: { name: 'Болотный крокодил', hp: 42, speed: .94, body: [10, 5, 20], leg: 3, head: [8, 4, 6], radius: .49, height: .67,
+    food: [2, 4], sound: 'bear_attack', death: 'animal_death', pitch: .56, swims: true,
+    color: 0x536245, nose: 0x647750, noseSize: [7, 3.5, 9], legColor: 0x354732, tail: [6, 4, 12], eyes: 0xfdb539,
+    predator: { dmg: 13, reach: 1.58, cd: 1.5, aggro: 10, run: 1.9, swim: 3.2, flee: 0 } },
+  muskox: { name: 'Овцебык', hp: 36, speed: 1.1, body: [14, 13, 19], leg: 8, head: [9, 9, 7], radius: .49, height: 1.45,
+    food: [4, 6], sound: 'cow', death: 'animal_death', pitch: .65,
+    color: 0x594236, nose: 0x322829, noseSize: [6, 4, 3], legColor: 0xb29774, tail: [3, 3, 5] },
+};

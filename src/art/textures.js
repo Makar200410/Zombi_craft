@@ -17,6 +17,7 @@
 //   everything else is fully opaque.
 
 import { FACE, surface } from './surface.js';
+import { depositNames, depositSurface } from './deposits.js';
 import * as THREE from 'three';
 import { TILE_NAMES, FOLIAGE_DETAILS } from '../core/blocks.js';
 import {
@@ -96,6 +97,20 @@ const P = {
 // ------------------------------------------------------------------ generator registry
 const GEN = {};
 const cache = new Map();
+
+// The deposit materials are authored at face resolution. Average down for icons.
+for (const name of depositNames) GEN[name] = p => {
+  const { color } = depositSurface(name), scale = FACE / S;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    for (let c = 0; c < 4; c++) {
+      let sum = 0;
+      for (let v = 0; v < scale; v++) for (let u = 0; u < scale; u++) {
+        sum += color[((y * scale + v) * FACE + x * scale + u) * 4 + c];
+      }
+      p.d[(y * S + x) * 4 + c] = sum / (scale * scale);
+    }
+  }
+};
 
 function gen(name) {
   if (Object.hasOwn(FOLIAGE_DETAILS, name)) name = FOLIAGE_DETAILS[name];
@@ -2133,7 +2148,7 @@ export function buildAtlasCanvas() {
   const rects = new Map();
   names.forEach((name, idx) => {
     const px = name === '__fallback' ? (() => { const q = new Px(S, S, true); fallback(q); return q; })() : gen(name);
-    const detail = surface(name, px);
+    const detail = depositSurface(name)?.color ?? surface(name, px);
     const pixels = detail || px.d;
     const cx = (idx % perRow) * CELL, cy = Math.floor(idx / perRow) * CELL;
     const clampEdge = SPRITES.has(name) || name === 'ghost';

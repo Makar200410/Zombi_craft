@@ -1,5 +1,5 @@
 import { landmark } from './landmarks.js';
-import { B } from '../core/blocks.js';
+import { B, BIOME_BLOCKS } from '../core/blocks.js';
 import { Simplex, mulberry32, hash2 } from '../core/rng.js';
 import { TerrainGenV2 } from './terrainV2.js';
 import { Dungeons } from './dungeons.js';
@@ -39,6 +39,8 @@ const Z_NONE = 0, Z_MUSH = 1, Z_JUNGLE = 2, Z_ICE = 3, Z_SAND = 4, Z_GEM = 5, Z_
  * neighbours), so chunks can be thrown away and generated again.
  */
 const CH = 16, G = 4;
+const SOIL = new Set([B.GRASS, B.DRY_GRASS, B.DIRT, B.MUD, B.GRAVEL, B.SAND,
+  B.RED_SAND, B.SANDSTONE, B.STONE, B.DARK_STONE, B.SNOW]);
 export class TerrainGen extends TerrainGenV2 {
   constructor(world) {
     super(world);
@@ -350,9 +352,12 @@ export class TerrainGen extends TerrainGenV2 {
         }
       }
     } finally { setTreeClip(null); }
-    if (world.format >= 6) landmark(this, x0, z0, cols, blocks, idx);
+    // Separate streams keep deposits continuous across chunk borders without changing
+    // tree placement. Only replace natural soil/rock, never a structure or ore.
+    if (world.format >= 8) this._outcrops(x0, z0, cols, blocks);
+    const site = world.format >= 6 && landmark(this, x0, z0, cols, blocks, idx);
     // ---------------------------------------------------------------- desert pyramids
-    if (rnd() < 0.05) {
+    if (rnd() < 0.05 && site !== 'treasure') {
       const cx = x0 + 8, cz = z0 + 8;
       const c = cols[8 * CH + 8];
       if (c.b === 6 && c.h > SEA + 1 && c.dist > 120 && cx + 6 < size - 3 && cz + 6 < size - 3) this._pyramid(cx, c.h, cz, idx, rnd);
@@ -374,6 +379,27 @@ export class TerrainGen extends TerrainGenV2 {
         const roll = hash2(x + dy * 17, z, seed + 57);
         blocks[idx(x, y, z)] = roll < 0.3 ? bo.main : roll < 0.38 ? (bo.main === B.IRON_ORE ? B.COAL_ORE : B.IRON_ORE) : (roll < 0.8 ? B.STONE : B.MOSSY_COBBLE);
       }
+    }
+  }
+
+  _outcrops(x0, z0, cols, blocks) {
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (!c || c.dist < 40 || c.h < this.sea - 1) continue;
+      const x = x0 + (i & 15), z = z0 + (i >> 4), j = i + 256 * c.h;
+      const id = blocks[j], above = blocks[j + 256];
+      if (c.b === BIOME.BIRCH && above === B.BIRCH_LOG && hash2(x, z, this.seed + 673) < .35) {
+        if (id === B.GRASS) blocks[j] = B.HONEY_AMBER;
+        continue;
+      }
+      // A warped seam, typically 2–4 blocks across with a deeper core.
+      const patch = this.c3.noise2(x / 9, z / 9) + .28 * this.c6.noise2(x / 3, z / 3);
+      if (patch < .69 || !SOIL.has(id) || this.dungeons.castleAt(x, z)) continue;
+      if (above !== B.AIR && above !== B.WATER && above !== B.TALL_GRASS && above !== B.DEAD_BUSH) continue;
+      if (above === B.TALL_GRASS || above === B.DEAD_BUSH) blocks[j + 256] = B.AIR;
+      const deposit = BIOME_BLOCKS[c.b];
+      blocks[j] = deposit;
+      if (patch > .86 && SOIL.has(blocks[j - 256])) blocks[j - 256] = deposit;
     }
   }
 

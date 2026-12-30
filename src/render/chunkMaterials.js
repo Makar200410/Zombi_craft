@@ -1,7 +1,7 @@
 import { isUltra } from './quality.js';
 import * as THREE from 'three';
 import { hdAtlas } from '../art/hdAtlas.js';
-import { alpineColour, detailNormal, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
+import { alpineColour, detailNormal, localLight, minerLamp, rockStrata, sampleAtlas, surfaceLighting, vegetationTint } from './ultraSurface.js';
 import { waterLighting, waterPars } from './ultraWater.js';
 
 // Shared uniforms driven by the Renderer every frame.
@@ -14,6 +14,8 @@ export const worldUniforms = {
   uSkyTop: { value: new THREE.Color() },
   uSea: { value: 320 }, uSnowLine: { value: 45 },
   uCloudNoise: { value: null },
+  uReflectLand: { value: null },
+  uReflectGrid: { value: new THREE.Vector3() },  // centre XZ and inverse texture span
   uCloudColor: { value: new THREE.Color() },
   uCloudDeck: { value: new THREE.Vector4() },  // wind offset x,z, world height, cover
   uOvercast: { value: 0 },
@@ -106,8 +108,9 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
   #ifdef ULTRA
     ${vegetationTint}
     #ifdef USE_NORMALMAP
+      ${rockStrata}
       // Match the outlying terrain to the same rock and snow fields as the horizon.
-      if (vLight.w < -.5 && vPos.y > uSea + 14.) {
+      if (abs(vLight.w + 1.) < .1 && vPos.y > uSea + 14.) {
         float fade = smoothstep(38., 102., vViewPosition.z);
         vec3 strata = ridgeColour(diffuseColor.rgb, vPos, vUp);
         diffuseColor.rgb = mix(diffuseColor.rgb, strata, fade);
@@ -148,7 +151,7 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
     vec2 shadeUV = (vPos.xz - uCloudDeck.xy + slope * (uCloudDeck.z - vPos.y)) * (1.48 / 1024.);
     float shade = smoothstep(.51, .69, texture2D(uCloudNoise, shadeUV).r + .263 * uCloudDeck.w);
     reflectedLight.directDiffuse *= 1. - .36 * shade * smoothstep(.03, .33, uSunDir.y);
-    if (vLight.w < -.5) {
+    if (vLight.w < -.5 && vLight.w > -1.5) {
       float farSlope = smoothstep(36., 112., vViewPosition.z);
       ao = mix(ao, 1., farSlope * .85);
       sky = mix(sky, smoothstep(.04, .68, sky), farSlope);
@@ -156,17 +159,31 @@ if (vLight.w > 0.35 && vLight.w < 1.45) {
     // Localise the orange pools of torch light, keeping moonlit areas cool.
     blk *= mix(1.0, pow(max(vLight.z, 0.0), 1.15), sky);
   #endif
+  #ifdef USE_NORMALMAP
+    ${localLight}
+  #endif
   reflectedLight.directDiffuse *= sky * ao;
   reflectedLight.indirectDiffuse *= (0.08 + 0.92 * sky) * ao;
   reflectedLight.indirectDiffuse += diffuseColor.rgb * uBlockLightColor * blk * uBlockLightStrength * ao * (1.0 - 0.55 * skyVis);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * 0.03 * ao;    // cave minimum so it's never pitch black
-  if (uLamp > 0.0) {
+  if (uLamp > 0.0 && vViewPosition.z < 15.) {
     // the miner's lamp: a soft warm light around the player in caves
     float ld = distance(vPos, uLampPos);
     float lk = clamp(1.0 - ld / 15.0, 0.0, 1.0);
-    reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.86, 0.66) * lk * lk * uLamp * 0.75 * ao * (1.0 - sky);
+    #ifdef USE_NORMALMAP
+      ${minerLamp}
+    #else
+      reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.86, 0.66) * lk * lk * uLamp * 0.75 * ao * (1.0 - sky);
+    #endif
   }
-  if (vLight.w > 1.5) totalEmissiveRadiance += diffuseColor.rgb * 0.9;
+  if (vLight.w > 1.5) {
+    float emission = .9;
+    #ifdef ULTRA
+      // Bloom only on the luminous inlays and the hot centres of flames.
+      emission += 1.25 * smoothstep(.35, .91, dot(diffuseColor.rgb, vec3(.30,.59,.11)));
+    #endif
+    totalEmissiveRadiance += diffuseColor.rgb * emission;
+  }
   // foliage translucency: light scattering through leaves so canopies don't turn black in their own shadow
   #if defined(VOXEL_PLANT)
     float transmission = vLight.w < 1.5 ? smoothstep(0.0, 0.8, vLight.w) * 0.18 : 0.0;

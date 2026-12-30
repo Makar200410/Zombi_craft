@@ -195,6 +195,23 @@ def(141, 'steel_furnace', { label: 'Сталеплавильная печь', ti
 def(142, 'vein_miner', { label: 'Жильный комбайн', tiles: { top: 'casing_top', side: 'vein_miner_side' }, hardness: 4, cost: { iron: 8, steel: 3 }, drop: { iron: 4 }, tool: 'pick', kinetic: 'machine', minAge: 4 });
 export const ELECTRICS = [B.CABLE, B.DYNAMO, B.SOLAR_PANEL, B.BATTERY, B.SWITCH_OFF, B.E_TURRET, B.FLOODLIGHT, B.GATE_CLOSED, B.ELECTRIC_FENCE];
 
+// Surface deposits by BIOME id. Small traces of metals and crystals accumulate
+// in the stockpile, keeping deep veins more productive than exposed outcrops.
+def(143, 'meadow_chalk', { label: 'Луговой мел', hardness: 1.6, tool: 'shovel', placeable: false, drop: { stone: 1 } });
+def(144, 'moss_agate', { label: 'Моховой агат', hardness: 4.5, tool: 'pick', placeable: false, drop: { stone: 1, crystal: 0.125 } });
+def(145, 'blue_granite', { label: 'Голубой гранит', hardness: 4, tool: 'pick', placeable: false, drop: { stone: 2, iron_ore: 0.25 } });
+def(146, 'shell_limestone', { label: 'Ракушечник', hardness: 2.4, tool: 'pick', placeable: false, drop: { stone: 1.5 } });
+def(147, 'ember_basalt', { label: 'Тлеющий базальт', hardness: 4.5, tool: 'pick', placeable: false, light: 5, drop: { stone: 1, coal: 1 } });
+def(148, 'honey_amber', { label: 'Медовый янтарь', hardness: 3.5, tool: 'axe', placeable: false, drop: { wood: 1, crystal: 0.125 } });
+def(149, 'banded_sandstone', { label: 'Полосчатый песчаник', hardness: 3.5, tool: 'pick', placeable: false, drop: { stone: 1, gold_ore: 0.125 } });
+def(150, 'red_laterite', { label: 'Красный латерит', hardness: 3.5, tool: 'pick', placeable: false, drop: { stone: 1, iron_ore: 0.5 } });
+def(151, 'peat', { label: 'Торф', hardness: 1.4, tool: 'shovel', placeable: false, drop: { coal: 0.5 } });
+def(152, 'frost_quartz', { label: 'Морозный кварц', hardness: 5, tool: 'pick', placeable: false, drop: { stone: 1, crystal: 0.25 } });
+export const BIOME_BLOCKS = [
+  B.MEADOW_CHALK, B.MOSS_AGATE, B.BLUE_GRANITE, B.SHELL_LIMESTONE, B.EMBER_BASALT,
+  B.HONEY_AMBER, B.BANDED_SANDSTONE, B.RED_LATERITE, B.PEAT, B.FROST_QUARTZ,
+];
+
 // Visual details only. Their base sprites keep old meshes valid while switching quality.
 export const FOLIAGE_DETAILS = {
   meadow: 'tall_grass', wild_oats: 'tall_grass', fern: 'tall_grass',

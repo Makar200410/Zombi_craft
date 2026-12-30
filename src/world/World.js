@@ -15,7 +15,8 @@ export { SEA_LEVEL };
  * 4 = the same, 16× wider (the world is generated and freed chunk by chunk around the player),
  * 5 = alpine ridges and spreading oak crowns,
  * 6 = wild landmarks, walk-in caves and mixed northern forests,
- * 7 = high mountain chains and glacial valleys with rivers.
+ * 7 = high mountain chains and glacial valleys with rivers,
+ * 8 = regional deposits and guarded treasure caves.
  */
 export const WORLD_FORMATS = {
   1: { size: 1216, height: 64, sea: SEA_LEVEL },
@@ -25,8 +26,9 @@ export const WORLD_FORMATS = {
   5: { size: 16384, height: 384, sea: 320 },      // alpine ridges, old seeds keep their original elevations
   6: { size: 16384, height: 384, sea: 320 },
   7: { size: 16384, height: 448, sea: 320 },
+  8: { size: 16384, height: 448, sea: 320 },
 };
-export const WORLD_FORMAT = 7;
+export const WORLD_FORMAT = 8;
 
 const LIGHT_BLOCKING = new Uint8Array(256);
 const EMIT = new Uint8Array(256);
@@ -68,7 +70,7 @@ export class World {
     this.gen = null;
     this.damage = new Map();                               // idx -> {dmg, t}
     this.spawners = new Map();                             // idx -> {x, y, z, type, boss, key, cap} dungeon spawner cages
-    this.chestTier = new Map();                            // idx -> 'dungeon' | 'vault' | 'boss' (richer chests)
+    this.chestTier = new Map();                            // idx -> loot table key for special chests
     this._tmpV = new THREE.Vector3();
     // where the player's own village stands: the map centre, or (a joined player ruling a town of a network game)
     // that town — the undead's flow field, the village's footprint map and the waves are laid out around it
@@ -206,7 +208,7 @@ export class World {
     this.requested.delete(k);
     if (this.generated[k]) return;
     this.cols[k] = new Uint8Array(m.blocks); this.lcols[k] = new Uint8Array(m.light);
-    this.meta[k] = { top: new Int16Array(m.top), h: new Int16Array(m.h), b: new Uint8Array(m.b) };
+    this.meta[k] = { top: new Int16Array(m.top), h: new Int16Array(m.h), b: new Uint8Array(m.b), grotto: m.grotto };
     for (const [i, sp] of m.spawners) this.spawners.set(i, sp);
     for (const [i, t] of m.chests) this.chestTier.set(i, t);
     let changed = false;

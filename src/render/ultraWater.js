@@ -2,6 +2,44 @@
 // continue across both atlas tiles and chunk seams, without a reflection render pass.
 export const waterPars = /* glsl */`
 uniform vec3 uCloudColor;
+uniform sampler2D uReflectLand;
+uniform vec3 uReflectGrid;
+
+// Walk the reflected ray over the far worker's elevation grid. Quadratic
+// spacing resolves the bank first, then the peaks. Soft intersections keep
+// the silhouette stable as ripples bend the ray between coarse samples.
+vec4 reflectTerrain(vec3 ray) {
+  vec4 hit = vec4(0.);
+  float inv = inversesqrt(max(.001, dot(ray.xz, ray.xz)));
+  vec2 dir = ray.xz * inv;
+  float rise = max(.012, ray.y * inv);
+  vec2 start = (vPos.xz - uReflectGrid.xy) * uReflectGrid.z + .5;
+  for (int i = 0; i < 11; i++) {
+    float j = float(i);
+    float d = 6. + j * (7. + 2.6 * j);
+    float y = vPos.y - uSea + d * rise;
+    if (y > 132.) break;
+    vec2 uv = start + dir * (d * uReflectGrid.z);
+    vec2 edge = abs(uv - .5);
+    float fade = 1. - smoothstep(.43, .5, max(edge.x, edge.y));
+    vec4 terrain = textureLod(uReflectLand, uv, 0.);
+    float h = terrain.r * 255.;
+    float blur = .65 + .014 * d;
+    float cover = fade * smoothstep(1., 3., h) * smoothstep(-blur, blur, h - y);
+    if (cover > .001) {
+      vec2 tilt = terrain.gb * 2. - 1.;
+      vec3 n = vec3(tilt.x, sqrt(max(0., 1. - dot(tilt, tilt))), tilt.y);
+      float snow = smoothstep(-4., 5., y - uSnowLine - (1. - n.y) * 20.);
+      vec3 stone = mix(vec3(.095, .115, .14), vec3(.032, .082, .047), terrain.a);
+      vec3 pigment = mix(stone, vec3(.70, .80, .92), snow);
+      vec3 light = uHorizon * .30 + uSunColor * uSunPower * max(.0, dot(n, uSunDir)) * .31;
+      vec3 land = mix(pigment * light, uHorizon, .045 + .24 * smoothstep(60., 345., d));
+      hit += vec4(land, 1.) * cover * (1. - hit.a);
+      if (hit.a > .98) break;
+    }
+  }
+  return hit;
+}
 
 vec2 waterRain(vec2 p, float t) {
   // One expanding ring per cell, faded before it reaches the edge of the cell.
@@ -65,7 +103,18 @@ export const waterLighting = /* glsl */`
     float shadow = smoothstep(.46, .72, texture2D(uCloudNoise, cloudUV + sunOffset).r);
     vec3 bank = mix(uCloudColor * (1.2 - .54 * uOvercast), mix(uSkyTop, uCloudColor, .32) * .78, shadow);
     skyReflection = mix(skyReflection, bank, cloud);
+    // Broad waves bend the ridge line. The steeper short ripples above
+    // drive glitter, but would tear apart the reflected mountain silhouette.
+    float blocked = 0.;
+    if (uReflectGrid.z > 0. && openSky > .01 && vPos.y > uSea - .5 && eye.y < .88) {
+      vec3 swell = normalize(vec3(tilt.x * .31, 1., tilt.y * .31));
+      vec4 land = reflectTerrain(reflect(-eye, swell));
+      float weight = (1. - smoothstep(.68, .88, eye.y)) * (1. - .42 * rain);
+      blocked = land.a * weight;
+      skyReflection = skyReflection * (1. - blocked) + land.rgb * weight;
+    }
     float fresnel = 0.075 + 0.72 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.5);
+    fresnel += blocked * .28 * (1. - fresnel);
     water = mix(water, skyReflection, fresnel * openSky);
     opacityWater = mix(opacityWater, 0.96, fresnel);
 
@@ -77,7 +126,7 @@ export const waterLighting = /* glsl */`
     vec3 glints = uSunColor * uSunPower * lit * (0.24 * pow(sun, 36.0) + 2.8 * pow(sun, 620.0));
     glints += vec3(0.38, 0.56, 1.0) * uNight * smoothstep(0.0, 0.14, -uSunDir.y)
             * (0.15 * pow(moon, 48.0) + 1.3 * pow(moon, 560.0));
-    water += glints * openSky * (1.0 - uOvercast) * (1.0 - .78 * cloud);
+    water += glints * openSky * (1. - blocked) * (1.0 - uOvercast) * (1.0 - .78 * cloud);
 
     // Still water encodes the fraction of adjacent bank cells as negative w.
     float foam = smoothstep(0.30, 0.46, -vLight.w + (a * 0.045 + b * 0.05 + c * 0.035) * detail);

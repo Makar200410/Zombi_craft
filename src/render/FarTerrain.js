@@ -10,7 +10,7 @@ import { distantTrees } from './alpine.js';
 import { worldUniforms } from './chunkMaterials.js';
 import { BUILDING_TYPES } from '../village/buildings.js';
 
-import { HORIZON_LEVELS as LEVELS, HAZE } from './farDetail.js';
+import { HORIZON_LEVELS as LEVELS, HAZE, packReflectionGrid } from './farDetail.js';
 export { HAZE };
 
 const WALLS = [0x8a6a45, 0x8a6a45, 0x9a958c, 0x9a958c, 0xa45c45, 0xa45c45, 0xbdbab2, 0xcfd3d8, 0xd8dde4, 0xe2e8ee];
@@ -99,6 +99,9 @@ export class FarTerrain {
   }
   stop() {
     this.worker?.terminate(); this.worker = null;
+    this.reflection?.dispose();
+    this.reflection = worldUniforms.uReflectLand.value = null;
+    worldUniforms.uReflectGrid.value.set(0, 0, 0);
     for (const l of this.levels) { this._disposeMesh(l); l.mat.dispose(); }
     this.levels = [];
     if (this.towns) { this.group.remove(this.towns); this.towns.geometry.dispose(); this.towns = null; }
@@ -123,6 +126,19 @@ export class FarTerrain {
     if (m.t !== 'level' || m.id !== this._q) return;
     const l = this.levels[m.lvl]; if (!l) return;
     l.pending = false;
+    // The second ring covers over a kilometre with the same anchored
+    // samples as the horizon. Update its compact copy only on recenter.
+    if (m.lvl === 1 && isUltra(this._q)) {
+      const size = l.n + 1;
+      if (!this.reflection) {
+        const tex = new THREE.DataTexture(new Uint8Array(size * size * 4), size, size);
+        tex.minFilter = tex.magFilter = THREE.LinearFilter;
+        this.reflection = worldUniforms.uReflectLand.value = tex;
+      }
+      packReflectionGrid(this.reflection.image.data, m, this.world.sea, l.drop);
+      this.reflection.needsUpdate = true;
+      worldUniforms.uReflectGrid.value.set(m.cx, m.cz, 1 / (size * l.step));
+    }
     if (!l.index) {
       const N1 = l.n + 1, idx = new Uint32Array(l.n * l.n * 6);
       let k = 0;

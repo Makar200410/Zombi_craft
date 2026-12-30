@@ -20,6 +20,11 @@ const FACES = [
 const SHAPE = new Uint8Array(256);   // 0 none, 1 cube, 2 cross, 3 liquid
 const RENDER = new Uint8Array(256);  // 0 none, 1 opaque, 2 cutout, 3 transparent
 const ROCK = new Set([B.STONE, B.SNOW, B.GRAVEL]);
+// -2 in the material channel selects fine rock strata. Water has a separate
+// shader and distant alpine faces override this tag with the slope flag (-1).
+const STRATA = new Set([B.STONE, B.GRAVEL, B.COBBLESTONE, B.DARK_STONE, B.MOSSY_COBBLE,
+  B.SANDSTONE, B.MEADOW_CHALK, B.MOSS_AGATE, B.BLUE_GRANITE, B.SHELL_LIMESTONE,
+  B.BANDED_SANDSTONE, B.RED_LATERITE, B.FROST_QUARTZ]);
 const meadow = new Simplex(7619);
 for (const b of BLOCKS) if (b) {
   SHAPE[b.id] = b.shape === 'cube' ? 1 : b.shape === 'cross' ? 2 : b.shape === 'liquid' ? 3 : 0;
@@ -128,6 +133,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
       flowS = Math.min(1, len * 1.6);
       flowA = flowS > 0.02 ? ((Math.atan2(flow.z, flow.x) / (Math.PI * 2)) + 1) % 1 : 0;
     }
+    const rock = ultra && STRATA.has(id);
     const emissive = (def.light > 0 && shape === 1 && id !== B.GLOW_MOSS && id !== B.AMETHYST) || isLava;   // moss & geodes only light their surroundings
     for (let f = 0; f < 6; f++) {
       const F = FACES[f];
@@ -207,7 +213,7 @@ export function meshChunk(world, cx, cz, sy, atlas, opts = {}) {
         L[c * 4 + 1] = sky / cnt / 15;
         L[c * 4 + 2] = blk / cnt / 15;
         // water: w = 0.4 + current strength (1.4 = pouring down the sides), read by the water shader
-        L[c * 4 + 3] = isWater ? (flow.fall && f !== 2 && f !== 3 ? 1.4 : flowS > 0.02 ? 0.4 + flowS * 0.9 : 0) : emissive ? 2 : (render === 2 ? 0.25 : 0);
+        L[c * 4 + 3] = isWater ? (flow.fall && f !== 2 && f !== 3 ? 1.4 : flowS > 0.02 ? 0.4 + flowS * 0.9 : 0) : emissive ? 2 : rock ? -2 : (render === 2 ? 0.25 : 0);
         if (ultra && isWater && f === 2 && flowS <= 0.02) {
           // Still surfaces don't need the current vector. Sample the four cells at this corner
           // so banks (negative w) and depth (x) interpolate continuously across chunk borders.

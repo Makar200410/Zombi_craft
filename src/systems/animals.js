@@ -1,17 +1,18 @@
 import { coat } from '../art/hides.js';
-// Animals of the surface: chickens, sheep, cows and pigs graze in small herds on the meadows around the player.
-// They wander, put their heads down to graze, call now and then (recorded sounds, see audio/library.js), bolt when
-// hurt, and give the village food when the player hunts them. Nobody else bothers them: the dead and the rival towns
-// fight people. They live only near the player (spawned in the light on grass, gone when far away) and are not saved.
-// Predators — wolves in packs and lone bears — roam the forests, hills and tundra, more of them at night: they hunt
-// the player and the villagers (the village's guards and towers shoot them), and a wolf badly hurt runs away.
+import { wildlifeDetails } from '../art/wildlife.js';
+import { BIOME_FAUNA, WILDLIFE } from './biomeFauna.js';
 import * as THREE from 'three';
 import { Entity } from '../entities/Entity.js';
-import { B, WATER_IDS } from '../core/blocks.js';
+import { B, BIOME_BLOCKS, WATER_IDS } from '../core/blocks.js';
 import { FOOD_GATHER_MULTIPLIER } from './resourceBalance.js';
+
+// Like farm animals, local species live around the player and aren't saved.
+// Predators use a separate cap and can be targeted by guards and towers.
+export { BIOME_FAUNA };
 
 // size in pixels (1/16 block): body [w, h, d], leg length, head [w, h, d]
 export const SPECIES = {
+  ...WILDLIFE,
   chicken: { name: 'Курица', hp: 4, speed: 1.5, body: [6, 6, 8], leg: 5, head: [4, 6, 3], radius: 0.25, height: 0.75, food: [1, 2], sound: 'chicken', death: 'animal_death', pitch: 1,
     color: 0xf4f2ec, spot: 0xe0ddd2, face: 0xf4f2ec, nose: 0xe8a428, noseSize: [4, 2, 2], comb: 0xd02a20, legColor: 0xe8a428, biped: true },
   sheep: { name: 'Овца', hp: 8, speed: 1.4, body: [10, 9, 15], leg: 8, head: [6, 6, 7], radius: 0.42, height: 1.25, food: [2, 3], sound: 'sheep', death: 'animal_death', pitch: 1,
@@ -28,12 +29,33 @@ export const SPECIES = {
     color: 0x5c3e26, spot: 0x4c321e, face: 0x5c3e26, nose: 0x8a6a4a, noseSize: [5, 4, 3], legColor: 0x4c321e, ears: 0x4c321e, tail: [3, 3, 3],
     predator: { dmg: 16, reach: 1.4, cd: 1.6, aggro: 13, run: 2.3, flee: 0 } },
 };
-export const PREDATORS = new Set(['wolf', 'bear']);
-// where the predators roam: forests, birch woods, hills, swamps and the tundra
+export const PREDATORS = new Set(Object.keys(SPECIES).filter(kind => SPECIES[kind].predator));
+// Shared species of each biome. Local species are added below.
 const WILD_BIOME = { 1: ['wolf', 'wolf', 'bear'], 2: ['wolf', 'bear'], 5: ['wolf', 'wolf', 'bear'], 8: ['wolf'], 9: ['wolf', 'wolf', 'bear'], 0: ['wolf'] };
 // who grazes where (biome ids: see world/terrain.js BIOME)
 const BY_BIOME = { 0: ['cow', 'sheep', 'pig', 'chicken', 'cow'], 1: ['pig', 'chicken', 'cow'], 2: ['sheep', 'sheep', 'cow'], 5: ['sheep', 'chicken', 'pig'], 7: ['cow', 'chicken'], 8: ['pig', 'pig', 'chicken'], 9: ['sheep'] };
+// The species for each biome has a higher weight than a common animal.
+// The other inhabitants keep their old spawn tables and shared population caps.
+for (const [biome, kind] of BIOME_FAUNA.entries()) {
+  const table = PREDATORS.has(kind) ? WILD_BIOME : BY_BIOME;
+  (table[biome] ??= []).push(kind, kind, kind);
+}
 const GRAZE = new Set([B.GRASS, B.DRY_GRASS, B.SNOW]);
+const EXTRA_GROUND = {
+  2: [B.STONE, B.GRAVEL], 3: [B.SAND, B.GRAVEL], 4: [B.DIRT, B.GRAVEL, B.DARK_STONE],
+  6: [B.SAND, B.RED_SAND], 8: [B.MUD], 9: [B.ICE],
+};
+
+export function animalHabitat(world, kind, x, y, z) {
+  if (!world.isGenerated(x, z)) return false;
+  const biome = world.biomeAt(x, z), ground = world.getBlock(x, y, z);
+  // A herd at a boundary must not spill over into another biome, or spawn
+  // on the seabed, in a cave opening or on a tree.
+  if (!(PREDATORS.has(kind) ? WILD_BIOME : BY_BIOME)[biome]?.includes(kind)) return false;
+  if (!GRAZE.has(ground) && BIOME_BLOCKS[biome] !== ground && !EXTRA_GROUND[biome]?.includes(ground)) return false;
+  if (y < world.heightAt(x, z) - 1 || !world.isWalkable(x, y + 1, z)) return false;
+  return !WATER_IDS[world.getBlock(x, y + 2, z)];
+}
 const WILD_CAP_DAY = 2, WILD_CAP_NIGHT = 5;
 const CAP = 10, NEAR = 30, FAR = 60, GONE = 100;
 
@@ -58,7 +80,7 @@ export class AnimalModel {
     // legs hang from the body's corners
     const legM = flat(S.legColor);
     this.legs = [];
-    const legW = S.biped ? 1 : Math.max(3, Math.round(bw * 0.3));
+    const legW = S.legWidth || (S.biped ? 1 : Math.max(3, Math.round(bw * 0.3)));
     const spots = S.biped ? [[-1.5, 0], [1.5, 0]] : [[-bw / 2 + legW / 2, bd / 2 - legW / 2 - 1], [bw / 2 - legW / 2, bd / 2 - legW / 2 - 1], [-bw / 2 + legW / 2, -bd / 2 + legW / 2 + 1], [bw / 2 - legW / 2, -bd / 2 + legW / 2 + 1]];
     spots.forEach(([x, z], i) => {
       const hip = new THREE.Group(); hip.position.set(x * px, L * px, z * px); this.root.add(hip);
@@ -68,7 +90,7 @@ export class AnimalModel {
     });
     // head on a neck pivot at the front of the body
     this.head = new THREE.Group();
-    this.head.position.set(0, (L + bh * (S.biped ? 0.6 : 0.75)) * px, (bd / 2 - (S.biped ? 1 : 0)) * px);
+    this.head.position.set(0, (L + (S.neck || 0) + bh * (S.biped ? 0.6 : 0.75)) * px, (bd / 2 - (S.biped ? 1 : 0)) * px);
     this.root.add(this.head);
     const faceM = kind === 'sheep' ? flat(S.face) : this.material;
     box(hw, hh, hd, this.head, 0, S.biped ? hh / 2 : 1, hd / 2, faceM);
@@ -76,7 +98,7 @@ export class AnimalModel {
     box(nw, nh, nd, this.head, 0, S.biped ? hh / 2 : -0.5, hd + nd / 2, flat(S.nose));
     if (S.comb) { box(2, 2, 2, this.head, 0, hh + 1, hd / 2, flat(S.comb)); box(2, 2, 1, this.head, 0, hh / 2 - 2, hd + 0.5, flat(S.comb)); }
     if (S.horns) for (const s of [-1, 1]) box(1, 3, 1, this.head, s * (hw / 2 + 0.5), 1 + hh / 2, hd / 2, flat(S.horns));
-    const eyeM = flat(0x141414);
+    const eyeM = S.eyes ? mat({ color: S.eyes, emissive: S.eyes, emissiveIntensity: .55 }) : flat(0x141414);
     for (const s of [-1, 1]) box(1, 1, 0.4, this.head, s * (hw / 2 - 1), (S.biped ? hh / 2 : 1) + (S.biped ? 1 : 1.5), hd + 0.21, eyeM);
     if (kind === 'sheep') box(bw + 2, bh + 2, bd - 2, this.body, 0, 0.5, 0);        // the fleece
     if (S.ears) for (const s of [-1, 1]) box(kind === 'wolf' ? 2 : 3, kind === 'wolf' ? 3 : 2, 1, this.head, s * (hw / 2 - 1.5), 1 + hh / 2 + 1, hd / 2 - 1, flat(S.ears));
@@ -87,7 +109,8 @@ export class AnimalModel {
       this.tail.rotation.x = kind === 'wolf' ? -0.5 : 0;
     }
     if (kind === 'wolf') for (const s of [-1, 1]) box(1, 1, 0.4, this.head, s * (hw / 2 - 1), 2.5, hd + 0.22, flat(0xe8c040));   // yellow eyes
-    this.phase = Math.random() * 6; this.graze = 0; this.flashT = 0; this.dieT = 0; this.forced = null; this.action = null;
+    if (WILDLIFE[kind]) wildlifeDetails(this, S, mat({ vertexColors: true }));
+    this.idle = this.phase = Math.random() * 6; this.graze = 0; this.flashT = 0; this.dieT = 0; this.forced = null; this.action = null;
     this.flashColor = new THREE.Color();
   }
   play(name) { if (name === 'die') { this.forced = 'die'; this.dieT = 0; } else if (name === 'attack') { this.action = 'attack'; this.actionT = 0; } }
@@ -97,11 +120,17 @@ export class AnimalModel {
   update(dt, speed = 0) {
     const moving = speed > 0.15;
     this.phase += dt * (moving ? 5 + speed * 3 : 0);
-    const sw = moving ? Math.sin(this.phase) * Math.min(0.8, 0.35 + speed * 0.2) : 0;
-    for (const L of this.legs) L.hip.rotation.x = Math.sin(this.phase + L.ph) * Math.abs(sw);
-    // grazing: the head goes down to the grass
-    this.head.rotation.x += ((this.graze ? 0.9 : moving ? 0.1 : 0) - this.head.rotation.x) * Math.min(1, dt * 4);
-    if (this.tail) this.tail.rotation.y = Math.sin(this.phase * 0.7) * (moving ? 0.4 : 0.15);
+    this.idle += dt * 1.5;
+    const stride = moving ? Math.min(.8, .35 + speed * .2) : 0;
+    for (const L of this.legs) L.hip.rotation.x = Math.sin(this.phase + L.ph) * stride;
+    // Low-slung reptiles keep their snouts above ground. Idle heads
+    // turn slowly between steps, independently of the body's walk cycle.
+    const reptile = SPECIES[this.kind].swims;
+    const pitch = this.graze ? (reptile ? .18 : .9) : moving ? .08 : .04 * Math.sin(this.idle);
+    this.head.rotation.x += (pitch - this.head.rotation.x) * Math.min(1, dt * 4);
+    const scan = moving || this.graze ? 0 : .22 * Math.sin(this.idle * .63);
+    this.head.rotation.y += (scan - this.head.rotation.y) * Math.min(1, dt * 3);
+    if (this.tail) this.tail.rotation.y = moving ? Math.sin(this.phase * .7) * .4 : Math.sin(this.idle) * .15;
     if (this.action) { this.actionT += dt; this.head.rotation.x = -Math.sin(Math.min(1, this.actionT / 0.3) * Math.PI) * 0.5; if (this.actionT > 0.3) this.action = null; }
     if (this.forced === 'die') { this.dieT = Math.min(1, this.dieT + dt * 3); this.root.rotation.z = this.dieT * Math.PI / 2; this.root.position.y = this.dieT * 0.25; }
     const Lt = this._light || { s: 1, b: 0 };
@@ -132,8 +161,8 @@ export class Animal extends Entity {
   }
   onHurt(amount, source) {
     const P = this.predator, who = source?.user || source?.owner || source;
-    this.game.audio?.play(this.S.hurt || this.S.sound, { pos: this.eye, pitch: this.S.pitch * 1.25, volume: 0.9 });
-    // a predator turns on whoever hurt it — unless it is a wolf near death, which runs
+    this.game.audio?.play(this.S.hurt || this.S.sound || 'hit_flesh', { pos: this.eye, pitch: this.S.pitch * 1.25, volume: 0.9 });
+    // Injured pack hunters flee below their health threshold.
     if (P && !(this.hp < this.maxHp * P.flee)) { if (who?.position && who.faction !== this.faction && !who.dead) { this.prey = who; this.huntT = 0; } return; }
     this.panicT = 5; this.from = source?.position || source?.user?.position || null; this.thinkT = 0; this.prey = null;
   }
@@ -179,7 +208,7 @@ export class Animal extends Entity {
         this.model.play('attack');
         const dir = new THREE.Vector3(dx, 0, dz).normalize();
         g.combat?.meleeHit?.(this, t, P.dmg * (g.state.isNight ? 1.15 : 1), { kind: 'phys', knockback: this.species === 'bear' ? 6 : 3, dir });
-        g.audio?.play(this.species === 'bear' ? 'bear_attack' : 'wolf_growl', { pos: this.eye, pitch: this.S.pitch * (0.95 + Math.random() * 0.1), volume: 0.8 });
+        g.audio?.play(this.species === 'bear' ? 'bear_attack' : this.S.sound, { pos: this.eye, pitch: this.S.pitch * (0.95 + Math.random() * 0.1), volume: 0.8 });
       }
       this.goal = null;
       this._face(dx / (d || 1), dz / (d || 1), dt);
@@ -195,10 +224,15 @@ export class Animal extends Entity {
     const g = this.game, w = g.world;
     this.tickStatus(dt);
     if (this.dead) { this.velocity.x *= 0.8; this.velocity.z *= 0.8; this.physics(dt); this.model.update(dt, 0); this.syncObject(dt); return; }
-    if (this.predator && this.panicT > 0) this.panicT -= dt;
+    // Crouch to approach skittish animals. Don't override a longer flight from damage.
+    if (this.S.shy && this.panicT <= 0 && g.player && !g.player.crouching && !g.player.hidden &&
+        !g.player.dead && !g.player.invisible && g.player.position.distanceToSquared(this.position) < this.S.shy ** 2) {
+      this.from = g.player.position; this.panicT = 1.6; this.thinkT = 0;
+    }
     const hunt = this.predator ? this._hunt(dt) : false;
     if (hunt) {
-      const sp = this.predator.run * (hunt.run ? 1 : 0) * this.speedMul, acc = Math.min(1, dt * (this.onGround ? 8 : 2));
+      const run = this.inWater && this.predator.swim ? this.predator.swim : this.predator.run;
+      const sp = hunt.run ? run * this.speedMul : 0, acc = Math.min(1, dt * (this.onGround ? 8 : 2));
       this.velocity.x += (hunt.mx * sp - this.velocity.x) * acc;
       this.velocity.z += (hunt.mz * sp - this.velocity.z) * acc;
       if ((hunt.mx || hunt.mz) && this.hitWall && this.onGround) this.velocity.y = 6.5;
@@ -234,13 +268,17 @@ export class Animal extends Entity {
     if (mx || mz) {
       const ax = Math.floor(this.position.x + mx * 1.2), az = Math.floor(this.position.z + mz * 1.2), y = Math.floor(this.position.y);
       const below = (yy) => w.isSolid(ax, yy, az);
-      if (WATER_IDS[w.getBlock(ax, y, az)] || WATER_IDS[w.getBlock(ax, y - 1, az)] || (!below(y - 1) && !below(y - 2) && !below(y - 3))) { this.goal = null; mx = mz = 0; this.thinkT = Math.min(this.thinkT, 1); }
+      const water = WATER_IDS[w.getBlock(ax, y, az)] || WATER_IDS[w.getBlock(ax, y - 1, az)];
+      if (water ? !this.S.swims : (!below(y - 1) && !below(y - 2) && !below(y - 3))) { this.goal = null; mx = mz = 0; this.thinkT = Math.min(this.thinkT, 1); }
     }
     const sp = this.S.speed * (this.panicT > 0 ? 2.1 : 1) * this.speedMul;
     const acc = Math.min(1, dt * (this.onGround ? 8 : 2));
     this.velocity.x += (mx * sp - this.velocity.x) * acc;
     this.velocity.z += (mz * sp - this.velocity.z) * acc;
-    if ((mx || mz) && this.hitWall && this.onGround) this.velocity.y = 6.2;           // hop up a block
+    if ((mx || mz) && this.onGround) {
+      if (this.hitWall) this.velocity.y = this.S.jump || 6.2;
+      else if (this.S.hop) this.velocity.y = this.panicT > 0 ? 5 : 3;
+    }
     if (this.inWater) this.velocity.y = Math.max(this.velocity.y, 2.2);               // swim to the shore
     if (mx || mz) {
       let d = Math.atan2(mx, mz) - this.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
@@ -251,7 +289,7 @@ export class Animal extends Entity {
     this.speedNow = hs;
     // a call now and then (only heard near by)
     this.callT -= dt;
-    if (this.callT <= 0) {
+    if (this.S.sound && this.callT <= 0) {
       this.callT = 9 + Math.random() * 18;
       const cam = g.camera.position;
       if (Math.hypot(cam.x - this.position.x, cam.z - this.position.z) < 26) g.audio?.play(this.S.sound, { pos: this.eye, pitch: this.S.pitch, volume: 0.75 });
@@ -282,59 +320,45 @@ export class Animals {
       if (far || a.position.y < 1 || !w.isGenerated(a.position.x, a.position.z)) { a.dead = true; a.removeAt = 0; a.object3d.visible = false; return false; }
       return true;
     });
-    this._wild();
-    if (this.list.filter(a => !a.dead && !a.predator).length >= CAP) return;
-    // a new herd out of sight, on grass in the light, not in the village and not under the player's feet underground
     const surf = w.heightAt(Math.floor(p.position.x), Math.floor(p.position.z));
     if (p.position.y < surf - 12) return;
-    for (let k = 0; k < 6; k++) {
-      const a = Math.random() * Math.PI * 2, r = NEAR + Math.random() * (FAR - NEAR);
-      const x = Math.floor(p.position.x + Math.cos(a) * r), z = Math.floor(p.position.z + Math.sin(a) * r);
-      if (!w.isGenerated(x, z)) continue;
-      const kinds = BY_BIOME[w.biomeAt(x, z)];
-      if (!kinds) continue;
-      const v = g.village;
-      if (v?.townHall && Math.hypot(x - v.townHall.center.x, z - v.townHall.center.z) < (v.radius || 20) + 6) continue;
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const n = kind === 'chicken' ? 2 + Math.floor(Math.random() * 3) : 2 + Math.floor(Math.random() * 2);
-      let made = 0;
-      for (let i = 0; i < n * 3 && made < n; i++) {
-        const ax = x + Math.floor((Math.random() - 0.5) * 8), az = z + Math.floor((Math.random() - 0.5) * 8);
-        const y = w.surfaceY(ax, az);
-        if (!GRAZE.has(w.getBlock(ax, y, az)) || w.isSolid(ax, y + 1, az) || w.isSolid(ax, y + 2, az)) continue;
-        const an = new Animal(g, kind);
-        an.position.set(ax + 0.5, y + 1, az + 0.5);
-        an.yaw = Math.random() * Math.PI * 2;
-        g.entities.add(an);
-        this.list.push(an);
-        made++;
-      }
-      if (made) return;
-    }
+    const night = g.state.isNight;
+    if (Math.random() < (night ? .4 : .15)) this._spawn(true, night ? WILD_CAP_NIGHT : WILD_CAP_DAY);
+    this._spawn(false, CAP);
   }
-  /** Wolves and bears out in the wilds: a pack or a lone bear now and then, more of them at night. */
-  _wild() {
+
+  _spawn(predators, cap) {
     const g = this.game, p = g.player, w = g.world;
-    const cap = g.state.isNight ? WILD_CAP_NIGHT : WILD_CAP_DAY;
-    if (this.list.filter(a => !a.dead && a.predator).length >= cap || Math.random() > (g.state.isNight ? 0.4 : 0.15)) return;
-    if (p.position.y < w.heightAt(Math.floor(p.position.x), Math.floor(p.position.z)) - 12) return;
-    for (let k = 0; k < 6; k++) {
-      const a = Math.random() * Math.PI * 2, r = 36 + Math.random() * 26;
+    const slots = cap - this.list.filter(a => !a.dead && !!a.predator === predators).length;
+    if (slots <= 0) return;
+    const table = predators ? WILD_BIOME : BY_BIOME;
+    const near = predators ? 36 : NEAR;
+    const local = w.biomeAt(Math.floor(p.position.x), Math.floor(p.position.z));
+    const native = BIOME_FAUNA[local];
+    const missing = PREDATORS.has(native) === predators && !this.list.some(a => !a.dead && a.species === native);
+    for (let k = 0; k < 8; k++) {
+      const a = Math.random() * Math.PI * 2, r = near + Math.random() * (FAR - near);
       const x = Math.floor(p.position.x + Math.cos(a) * r), z = Math.floor(p.position.z + Math.sin(a) * r);
       if (!w.isGenerated(x, z)) continue;
-      const kinds = WILD_BIOME[w.biomeAt(x, z)];
-      if (!kinds) continue;
+      const biome = w.biomeAt(x, z), kinds = table[biome];
+      // Try the biome underfoot first. This helps narrow shores and ridges
+      // compete with much larger adjacent areas.
+      if (!kinds || (missing && k < 4 && local !== biome)) continue;
       const v = g.village;
-      if (v?.townHall && Math.hypot(x - v.townHall.center.x, z - v.townHall.center.z) < (v.radius || 20) + 30) continue;
-      const kind = kinds[Math.floor(Math.random() * kinds.length)];
-      const n = kind === 'wolf' ? 2 + Math.floor(Math.random() * 2) : 1;
+      if (v?.townHall && Math.hypot(x - v.townHall.center.x, z - v.townHall.center.z) < (v.radius || 20) + (predators ? 30 : 6)) continue;
+      const kind = missing && local === biome ? native : kinds[Math.floor(Math.random() * kinds.length)];
+      const S = SPECIES[kind];
+      const solitary = S.lone || (predators && !S.predator.pack);
+      const n = Math.min(slots, solitary ? 1 : 2 + Math.floor(Math.random() * (kind === 'chicken' ? 3 : 2)));
       let made = 0;
       for (let i = 0; i < n * 4 && made < n; i++) {
-        const ax = x + Math.floor((Math.random() - 0.5) * 6), az = z + Math.floor((Math.random() - 0.5) * 6);
+        const ax = i ? x + Math.floor((Math.random() - .5) * 8) : x;
+        const az = i ? z + Math.floor((Math.random() - .5) * 8) : z;
         const y = w.surfaceY(ax, az);
-        if (!GRAZE.has(w.getBlock(ax, y, az)) || w.isSolid(ax, y + 1, az) || w.isSolid(ax, y + 2, az)) continue;
+        if (!animalHabitat(w, kind, ax, y, az)) continue;
+        if (this.list.some(other => !other.dead && Math.floor(other.position.x) === ax && Math.floor(other.position.z) === az)) continue;
         const an = new Animal(g, kind);
-        an.position.set(ax + 0.5, y + 1, az + 0.5);
+        an.position.set(ax + .5, y + 1, az + .5);
         an.yaw = Math.random() * Math.PI * 2;
         g.entities.add(an);
         this.list.push(an);
