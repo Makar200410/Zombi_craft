@@ -13,6 +13,9 @@ const STATUS = {
   subject: ['Вассал соседей', '#c0b0e0'],
 };
 
+const goalNumber = (value) => Number.isFinite(value) ? Math.round(value).toLocaleString('ru-RU') : '0';
+const goalSummary = (goal) => goal?.unit ? `${goalNumber(goal.current)} / ${goalNumber(goal.target)} ${goal.unit}` : `${goal?.progress ?? 0}%`;
+
 export class RivalsPanel {
   constructor(ui) {
     this.ui = ui; this.game = ui.game;
@@ -84,10 +87,15 @@ export class RivalsPanel {
       const t = net.siegeState?.town;
       this.sum.textContent = t ? `Ваша деревня «${t.name}» · войско ${t.army}` : '';
       if (!t) { this.body.append(h('div.zc-rv-empty', 'Ждём донесений от хозяина мира…')); return; }
-      if (t.clan) this.body.append(h('div.zc-rv-town', { style: `border-left-color:${t.color}` },
-        h('div.zc-rv-head', h('b', `Доктрина: ${t.clan.name}`), h('span.zc-rv-st', `${t.clan.goal.progress}%`)),
-        h('div.zc-rv-line', t.clan.bonus),
-        h('div.zc-rv-line', `Общая цель: ${t.clan.goal.text}`)));
+      if (t.clan) {
+        const goal = h('div.zc-rv-goal',
+          h('div', { class: 'zc-rv-goal-label' }, goalSummary(t.clan.goal)),
+          h('div.zc-rv-goal-track', h('i', { style: { width: `${Math.max(0, Math.min(100, t.clan.goal.progress || 0))}%` } })));
+        this.body.append(h('div.zc-rv-town', { style: `border-left-color:${t.color}` },
+          h('div.zc-rv-head', h('b', `Доктрина: ${t.clan.name}`), h('span.zc-rv-st', `${t.clan.goal.progress}%`)),
+          h('div.zc-rv-line', t.clan.bonus),
+          h('div.zc-rv-line', `Общая цель: ${t.clan.goal.text}`), goal));
+      }
       this.body.append(...this.ui.siege.diplomacy(t));
       return;
     }
@@ -118,7 +126,9 @@ export class RivalsPanel {
         return h('div.zc-rv-line', { style: `color:${clan.color}` },
           `${clan.name}: сила ${Math.round(clan.power)} · ${members}`,
           h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
-          h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
+          h('div', `Цель: ${clan.goal.text} · ${goalSummary(clan.goal)}`),
+          h('div.zc-rv-goal', h('div', { class: 'zc-rv-goal-label' }, `${clan.goal.progress}%`),
+            h('div.zc-rv-goal-track', h('i', { style: { width: `${Math.max(0, Math.min(100, clan.goal.progress || 0))}%` } }))));
       }),
       ownClan?.goal?.progress >= 100 ? h('div.zc-rv-btns',
         h('button.zc-chipbtn.ui-i' + (ownClan.goal.claimed ? '.off' : '.sel'), {

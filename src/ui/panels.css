@@ -87,6 +87,10 @@
 }
 .zc-rs-panel .zc-cr-status.ok, .zc-rs-panel .zc-qt-goal.ok, .zc-rs-panel .zc-rs-effects li { color:var(--mint); }
 .zc-rs-panel :is(.zc-cr-tip,.zc-cr-desc,.zc-qt-goal,.zc-rv-line,.zc-qj-desc) { font-size:13px; line-height:1.45; color:var(--ink-2); }
+.zc-rv-goal { margin: 4px 0 2px; }
+.zc-rv-goal-label { font-size: 11px; color: var(--muted); text-align: right; }
+.zc-rv-goal-track { height: 4px; border-radius: 4px; overflow: hidden; background: #ffffff1c; }
+.zc-rv-goal-track i { display: block; height: 100%; border-radius: inherit; background: #9fe3a0; transition: width .25s ease; }
 
 /* Research tree nodes are positioned by the game. Keep their fixed bounds. */
 .zc-rs-panel .zc-rs-view { min-height:0; background:radial-gradient(#83b6ac2e 1px,transparent 1px) 0 0/18px 18px,#0c171c; box-shadow:inset 0 0 0 1px var(--line); }
