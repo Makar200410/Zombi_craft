@@ -33,7 +33,7 @@ import { OwnVillage } from './ownVillage.js';
 
 import { browserRelay } from './browserPeer.js';
 import { hostBridge, joinEndpoint, LAN_PORT, openSocket } from './transport.js';
-import { syncClanCouncilDay } from './snapState.js';
+import { diplomacyActionLabel, syncClanCouncilDay } from './snapState.js';
 import { TICK, advanceTarget, applyHero, heroPose, heroRow, localPose, newer, setTarget } from './heroPose.js';
 
 export { LAN_PORT };
@@ -469,6 +469,7 @@ export class Net {
         case 'dip': {
           // a hero speaks for the host's village too
           const R = g.rivals, r = R?.get(d.town);
+          const before = R?.serialize?.({ net: true });
           const say = (t) => { if (t) g.bus.emit('toast', { text: t, kind: t.includes('отказ') ? 'bad' : 'info' }); };
           if (d.act === 'war' && r) R.declareWar(r, `${p.playerName} объявил(а) войну «${r.name}»!`, { byHost: true });
           else if (d.act === 'ally' && r) say(R.propose('P', r.i, 'ally'));
@@ -479,6 +480,13 @@ export class Net {
           else if (d.act === 'goal') R?.claimClanGoal();
           else if (d.act === 'buy' && r) R.offerPeace(r);
           else if (d.act === 'answer') R?.answer(d.id | 0, !!d.yes, 'host');
+          const after = R?.serialize?.({ net: true });
+          if (before && after && JSON.stringify(before) !== JSON.stringify(after)) {
+            // Send the changed diplomacy immediately. The normal debounced rivals snapshot
+            // remains as a recovery path, while this packet makes two-player decisions feel live.
+            this._sendAll({ t: 'rivals', s: after });
+            this._sendAll({ t: 'dip', by: p.playerName, text: diplomacyActionLabel(d.act) });
+          }
           break;
         }
         case 'age': advanceAge(g); break;
@@ -746,6 +754,9 @@ export class Net {
         break;
       case 'toast': g.bus.emit('toast', { text: m.text, kind: m.kind }); break;
       case 'rivals': g.rivals?.deserialize(m.s); g.rivals?._restampLoaded(); break;
+      case 'dip':
+        if (m.by && m.text) g.bus.emit('toast', { text: `${m.by} ${m.text}`, kind: 'info' });
+        break;
       case 'techs': if (this.siegeRole === 'rival') g.state.researchDone = new Set(m.techs || []); break;
       case 'siege':
         this.siegeState = m;
