@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncClanCouncilDay } from './snapState.js';
+import { diplomacyActionLabel, syncClanCouncilDay } from './snapState.js';
 
 test('host snapshots synchronize clan council availability to a joined hero', () => {
   const events = [];
@@ -17,4 +17,10 @@ test('host snapshots synchronize clan council availability to a joined hero', ()
   assert.equal(state.clanBoonDay, 4);
   assert.deepEqual([...state.clanGoalsClaimed], ['merchants']);
   assert.ok(events.includes('rivals:changed'), 'open clan panels need to rerender after the host claims');
+});
+
+test('diplomacy orders have stable Russian labels for the shared party feed', () => {
+  assert.equal(diplomacyActionLabel('war'), 'объявил(а) войну');
+  assert.equal(diplomacyActionLabel('support'), 'отправил(а) припасы союзнику');
+  assert.equal(diplomacyActionLabel('unknown'), 'изменил(а) дипломатические отношения');
 });
