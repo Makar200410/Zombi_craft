@@ -33,7 +33,7 @@ import { OwnVillage } from './ownVillage.js';
 
 import { browserRelay } from './browserPeer.js';
 import { hostBridge, joinEndpoint, LAN_PORT, openSocket } from './transport.js';
-import { diplomacyActionLabel, syncClanCouncilDay } from './snapState.js';
+import { diplomacyActionLabel, normalizePartyRoster, syncClanCouncilDay } from './snapState.js';
 import { TICK, advanceTarget, applyHero, heroPose, heroRow, localPose, newer, setTarget } from './heroPose.js';
 
 export { LAN_PORT };
@@ -120,6 +120,17 @@ export class Net {
   get isHost() { return this.role === 'host'; }
   get isClient() { return this.role === 'client'; }
   get active() { return !!this.role; }
+
+  /** Current party membership for the host or the latest host snapshot for a guest. */
+  partyRoster() {
+    return this.isHost ? this._partyRoster() : (this.party || []);
+  }
+
+  _partyRoster() {
+    const rows = [{ id: 0, name: 'Хозяин', role: 'hero', town: null, connected: true }];
+    for (const p of this.players?.values() || []) rows.push({ id: p.cid, name: p.playerName, role: p.role, town: p.town ?? null, connected: true });
+    return normalizePartyRoster(rows);
+  }
 
   init() {
     const g = this.game;
@@ -248,6 +259,7 @@ export class Net {
           t: 'welcome', you: id, seed: g.world.seed, size: g.world.size, format: g.world.format, role: side.role, town: side.town ?? null,
           changes: encodeChanges(g.world.changes || new Map()), state: g.state.serialize(), spawn: [sp.x, sp.y, sp.z],
           owned: [...(g.crafting?.owned || [])], wave: g.waves?.currentWave | 0, rivals: g.rivals?.serialize?.({ net: true }),
+          party: this._partyRoster(),
           pv: side.role === 'rival' ? g.rivals?.get(side.town)?.pvData || null : null,
           vil: side.role === 'hero' ? this._villageSnap() : null,
         });
@@ -510,7 +522,7 @@ export class Net {
     this._pvFigures();
     const st = g.state;
     this._resT = (this._resT || 0) + 1;
-    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])] };
+    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])], party: this._partyRoster() };
     if (this._resT % 5 === 0) base.res = st.resources;
     // everybody: host + joined players
     const heroes = [];
@@ -654,6 +666,7 @@ export class Net {
     if (g.village) g.village.netSpawn = new THREE.Vector3(...welcome.spawn);
     this.role = 'client';
     this.me = welcome.you;
+    this.party = normalizePartyRoster(welcome.party);
     this._lastSnap = undefined;
     this.siegeRole = welcome.role || 'hero'; this.siegeTown = welcome.town; this.siegeState = null;
     this.proxies = new Map();
@@ -791,6 +804,13 @@ export class Net {
     if (!newer(m.seq, this._lastSnap)) return;
     this._lastSnap = m.seq;
     const g = this.game, st = g.state;
+    if (m.party) {
+      const nextParty = normalizePartyRoster(m.party);
+      if (JSON.stringify(nextParty) !== JSON.stringify(this.party || [])) {
+        this.party = nextParty;
+        g.bus.emit('net:changed', {});
+      }
+    }
     // a ruler's village keeps its own clock (its nights start its waves), set right only when it drifts
     if (!this.ownVillage || Math.abs(st.timeOfDay - m.tod) > 0.01) {
       if (this.ownVillage && st.timeOfDay < 0.78 && m.tod >= 0.78 && m.tod - st.timeOfDay < 0.3) { st.timeOfDay = m.tod; g.bus.emit('time:dusk', { day: st.day }); }
