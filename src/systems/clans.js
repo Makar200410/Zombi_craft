@@ -28,21 +28,30 @@ export function clanDoctrine(leader) {
 
 /** Player-facing shared objective for a doctrine. Progress is always an integer from 0 to 100. */
 export function clanGoal(id, stats = {}) {
-  let text, progress;
+  let text, progress, current, target, unit;
   if (id === 'merchants') {
-    const target = Math.max(500, (stats.size || 1) * 500);
+    target = Math.max(500, (stats.size || 1) * 500);
     text = `Собрать казну ${target}`;
-    progress = (stats.wealth || 0) / target * 100;
+    current = Math.max(0, stats.wealth || 0);
+    progress = current / target * 100;
+    unit = 'золота';
   } else if (id === 'warriors') {
     text = 'Стать сильнейшим кланом';
-    const enemy = Math.max(1, stats.strongestEnemy || 0);
-    progress = (stats.power || 0) / enemy * 100;
+    target = Math.max(1, stats.strongestEnemy || 0);
+    current = Math.max(0, stats.power || 0);
+    progress = current / target * 100;
+    unit = 'силы';
   } else {
     text = 'Развить все деревни до X эпохи';
     const tiers = stats.tiers?.length ? stats.tiers : [0];
-    progress = tiers.reduce((sum, tier) => sum + Math.max(0, Math.min(10, tier || 0)), 0) / tiers.length * 10;
+    current = tiers.reduce((sum, tier) => sum + Math.max(0, Math.min(10, tier || 0)), 0);
+    target = tiers.length * 10;
+    progress = current / target * 100;
+    unit = 'уровней эпох';
   }
-  return { text, progress: Math.max(0, Math.min(100, Math.round(progress))) };
+  if (!Number.isFinite(target)) target = Math.max(1, (stats.size || 1) * 500);
+  if (!Number.isFinite(current)) current = 0;
+  return { text, progress: Math.max(0, Math.min(100, Math.round(progress))), current, target, unit };
 }
 
 /** Supplies a player village can request from its allies once per day. A completed goal doubles them forever. */

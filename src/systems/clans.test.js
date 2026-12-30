@@ -35,13 +35,13 @@ test('the strongest town gives its clan a stable doctrine', () => {
 
 test('clan goals report useful bounded progress for every doctrine', () => {
   assert.deepEqual(clanGoal('merchants', { wealth: 125, size: 2 }), {
-    text: 'Собрать казну 1000', progress: 13,
+    text: 'Собрать казну 1000', progress: 13, current: 125, target: 1000, unit: 'золота',
   });
   assert.deepEqual(clanGoal('builders', { tiers: [3, 5] }), {
-    text: 'Развить все деревни до X эпохи', progress: 40,
+    text: 'Развить все деревни до X эпохи', progress: 40, current: 8, target: 20, unit: 'уровней эпох',
   });
   assert.deepEqual(clanGoal('warriors', { power: 75, strongestEnemy: 50 }), {
-    text: 'Стать сильнейшим кланом', progress: 100,
+    text: 'Стать сильнейшим кланом', progress: 100, current: 75, target: 50, unit: 'силы',
   });
   assert.equal(clanGoal('warriors', { power: 10, strongestEnemy: 1000 }).progress, 1);
 });
@@ -229,6 +229,25 @@ test('clan support rejects enemies, shortages and player-run towns', async () =>
   vassal.town.owner = 'player';
   assert.equal(Rivals.prototype.supportAlly.call(vassal.rivals, vassal.town), false);
   assert.deepEqual(vassal.state.resources, { food: 30, wood: 20 });
+});
+
+test('clan goals expose actionable current and target values', () => {
+  const merchants = clanGoal('merchants', { size: 2, wealth: 750 });
+  assert.equal(merchants.current, 750);
+  assert.equal(merchants.target, 1000);
+  assert.equal(merchants.progress, 75);
+  assert.equal(merchants.unit, 'золота');
+
+  const builders = clanGoal('builders', { tiers: [2, 4, 6] });
+  assert.equal(builders.current, 12);
+  assert.equal(builders.target, 30);
+  assert.equal(builders.progress, 40);
+  assert.equal(builders.unit, 'уровней эпох');
+});
+
+test('warrior goals never expose invalid progress values', () => {
+  const goal = clanGoal('warriors', { power: 0, strongestEnemy: 0 });
+  assert.deepEqual({ current: goal.current, target: goal.target, progress: goal.progress }, { current: 0, target: 1, progress: 0 });
 });
 
 function councilWorld({ doctrine = 'merchants', members = ['P', 0], day = 6, claimedDay = 0, resources, caps = {} } = {}) {
