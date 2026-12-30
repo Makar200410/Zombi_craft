@@ -107,7 +107,7 @@ const composite = /* glsl */`
         // Reconstruct world height from depth for both the playable chunks and
         // the far mesh. Cool haze settles in low passes and thins over crests.
         float haze = 1.0 - exp(-max(0.0, dist - 12.0) * .00083);
-        if (dist > 40.0 && uSurface > .01) {
+        if (uWeather > .001 && dist > 40.0 && uSurface > .01) {
           vec3 p = (uViewToWorld * vec4(ray * z, 1.)).xyz;
           vec2 uv = (p.xz - vec2(uDrift, .35 * uDrift)) / 620.;
           float drift = texture2D(tCloud, uv).r - .5;
@@ -116,10 +116,10 @@ const composite = /* glsl */`
           float valley = exp(-.0038 * altitude * altitude);
           float mist = valley * smoothstep(44., 168., dist) * (.21 + .22 * uWeather);
           vec3 cool = mix(vec3(.56,.73,.92), vec3(1.11,1.01,.87), pow(front, 6.));
-          rgb = mix(rgb, uMist * cool, mist * uSurface);
+          rgb = mix(rgb, uMist * cool, mist * uSurface * uWeather);
           haze *= mix(.72, 1.03, smoothstep(140., 700., dist));
         }
-        rgb = mix(rgb, uMist, haze * .74 * uSurface);
+        rgb = mix(rgb, uMist, haze * .74 * uSurface * uWeather);
         // Cool suspended dust separates distant galleries from the lamp's
         // pool of light. Fade to the red fog already used in the underworld.
         if (uSurface < .99 && dist > 3.) {
@@ -187,7 +187,7 @@ export class AirLightPass extends ShaderPass {
     u.tCloud.value = this.view.sky.atmosphere.uniforms.uNoise.value;
     u.uSea.value = game.world?.sea ?? 20;
     u.uDrift.value = game.time * .51;
-    u.uWeather.value = game.weather?.fog || 0;
+    u.uWeather.value = Math.min(1, (game.weather?.fog || 0) * 3);
     u.uMist.value.copy(scene.fog.color);
     u.uSurface.value = 1 - this.view._cave;
     u.uDay.value = 1 - game.state.nightFactor * .55;

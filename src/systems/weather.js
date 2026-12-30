@@ -21,6 +21,15 @@ const NEXT = {
   fog: { clear: 3, cloudy: 2 },
   snow: { cloudy: 3, clear: 1, snow: 0.5 },
 };
+// t = .25 at sunrise, .30 at the start of a new game, .78 at dusk.
+const daylight = t => t >= .30 && t < .78;
+const dawn = t => t >= .21 && t < .30;
+export function morningMist(t) {
+  if (!dawn(t)) return 0;
+  const x = t <= .25 ? (t - .21) / .04 : (.30 - t) / .05;
+  return x*x*(3 - 2*x);
+}
+
 const START = { type: 'clear', left: 200 };
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -51,6 +60,7 @@ export class Weather {
 
   /** Switch weather (instant = no blending, e.g. after loading). */
   set(type, left, instant = false) {
+    if (daylight(this.game.state.timeOfDay)) type = 'clear';
     const prev = this.type;
     this.type = type;
     const d = WEATHERS[type].dur;
@@ -73,7 +83,7 @@ export class Weather {
     for (const k in opts) {
       let wgt = opts[k];
       if (g.state.day <= 1 && (k === 'storm' || k === 'snow' || k === 'fog')) wgt = 0;    // gentle first day
-      if (k === 'fog' && (g.state.timeOfDay > 0.2 && g.state.timeOfDay < 0.35)) wgt *= 3;  // morning mist
+      if (k === 'fog' && !dawn(g.state.timeOfDay)) continue;
       list.push([k, wgt]); tot += wgt;
     }
     let r = Math.random() * tot;
@@ -95,7 +105,17 @@ export class Weather {
     const g = this.game;
     if (!g.running || !g.world) return;
     this.left -= dt;
-    if (this.left <= 0) this.set(this._roll());
+    const t = g.state.timeOfDay;
+    // Blend out overnight storms from sunrise. Clamp residual values at the
+    // daylight boundary, including after loading or skipping ahead in time.
+    if (daylight(t)) {
+      if (this.type !== 'clear') this.set('clear', 0, true);
+      this.rain = this.snow = this.fog = this.storm = 0;
+      this.cloud = WEATHERS.clear.cloud;
+      this.left = 0;
+    } else if (dawn(t)) {
+      if (t >= .25 && this.type !== 'clear') this.set('clear', 0);
+    } else if (this.left <= 0) this.set(this._roll());
     const w = this.def, k = Math.min(1, dt / 18);      // ~20 s blend between weathers
     this.cloud = lerp(this.cloud, w.cloud, k);
     this.rain = lerp(this.rain, w.rain || 0, k);
@@ -104,6 +124,11 @@ export class Weather {
     this.windAmt = lerp(this.windAmt, w.wind, k);
     this.storm = lerp(this.storm, w.lightning ? 1 : 0, k);
     for (const p of ['rain', 'snow', 'fog', 'storm']) if (this[p] < 0.004) this[p] = 0;
+    // A light veil at first light never reduces tower range by itself.
+    if (dawn(t)) {
+      const mist = morningMist(t);
+      this.fog = Math.max(.26 * mist, Math.min(this.fog, t > .25 ? mist : 1));
+    }
     // wind direction wanders slowly; speed from the weather plus gusts
     this._windAng += (Math.random() - 0.5) * dt * 0.08;
     const gust = 1 + Math.sin(g.time * 0.37) * 0.25 + Math.sin(g.time * 1.13) * 0.12;

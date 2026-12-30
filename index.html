@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#111510">
-  <meta name="description" content="Zombi Craft — воксельная стратегия для компании. Стройте деревню вместе, управляйте своим поселением или возглавьте осаду нежити.">
+  <meta name="description" content="Исследуйте 10 биомов, отыщите сокровища в пещерах драугров и защитите деревню от орды. Играйте в Zombi Craft в браузере в одиночку или с друзьями.">
   <link rel="canonical" href="https://makar200410.github.io/Zombi_craft/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ru_RU">
-  <meta property="og:title" content="Zombi Craft — кто из друзей возглавит орду?">
-  <meta property="og:description" content="Стройте деревню вместе, правьте соседним поселением или ведите нежить на осаду. Играйте в браузере и скачивайте для Windows и Android.">
+  <meta property="og:title" content="Zombi Craft — сокровища горных пещер">
+  <meta property="og:description" content="Найдите вход с двумя фонарями, одолейте драугров и вернитесь в деревню до ночной осады. Играйте в браузере, на Windows и Android.">
   <meta property="og:url" content="https://makar200410.github.io/Zombi_craft/">
-  <meta property="og:image" content="https://makar200410.github.io/Zombi_craft/site/share.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Закат над поселением в Zombi Craft. Кадр из игры.">
+  <meta property="og:image" content="https://makar200410.github.io/Zombi_craft/site/cinder.webp">
+  <meta property="og:image:width" content="1344">
+  <meta property="og:image:height" content="756">
+  <meta property="og:image:alt" content="Пепельный страж охраняет сундук в подземной кузне.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./favicon.png">
   <title>Zombi Craft — Стратегия выживания</title>
@@ -46,15 +46,15 @@
 </header>
 <main id="top">
   <section class="hero" aria-labelledby="hero-title">
-    <img class="hero-photo" src="./site/hero.webp" alt="Панорама воксельного мира Zombi Craft" fetchpriority="high">
+    <img class="hero-photo" src="./site/cinder.webp" alt="Пепельный страж охраняет сундук в подземной кузне" fetchpriority="high">
     <div class="shade"></div>
     <div class="wrap hero-content">
-      <div class="kicker"><i class="slashes" aria-hidden="true"></i> Стратегия выживания</div>
+      <a class="kicker update-link" href="#news"><i class="slashes" aria-hidden="true"></i> Обновление · Пещеры драугров ↓</a>
       <h1 id="hero-title">ZOMBI<br><em>CRAFT</em></h1>
-      <p>Успеете ли вы построить ферму, если дерево нужно для башни у ворот? Днём развивайте деревню, а ночью защищайте её вместе с друзьями. Или возглавьте орду и испытайте их оборону.</p>
+      <p>Днём исследуйте горные пещеры и сражайтесь с драуграми за сокровища. К закату возвращайтесь в деревню, чтобы вместе с друзьями отбить осаду нежити.</p>
       <div class="hero-actions"><a class="action solid" href="./play.html" data-goal="play_click"><svg class="ic"><use href="#play"/></svg>Играть в браузере</a><a class="action outline" href="#coop"><svg class="ic"><use href="#users"/></svg>Как играть вместе</a><a class="action outline" href="#download">Скачать игру ↓</a></div>
     </div>
-    <div class="wrap hero-bottom"><span class="photo-note"><svg class="ic"><use href="#camera"/></svg> Кадр из игры</span><div class="shot-controls"><span class="count"><b id="current-shot">01</b> / 04</span><button type="button" class="prev" data-prev aria-label="Предыдущий кадр"><svg class="ic"><use href="#arrow"/></svg></button><button type="button" data-next aria-label="Следующий кадр"><svg class="ic"><use href="#arrow"/></svg></button></div></div>
+    <div class="wrap hero-bottom"><span class="photo-note"><svg class="ic"><use href="#camera"/></svg> Кадр из игры</span><div class="shot-controls"><span class="count"><b id="current-shot">01</b> / <span id="total-shots">06</span></span><button type="button" class="prev" data-prev aria-label="Предыдущий кадр"><svg class="ic"><use href="#arrow"/></svg></button><button type="button" data-next aria-label="Следующий кадр"><svg class="ic"><use href="#arrow"/></svg></button></div></div>
     <div class="hero-progress" aria-hidden="true"><span></span></div>
   </section>
   <section class="wrap section about" id="about">
@@ -84,6 +84,16 @@
   <section class="wrap section" id="news" aria-labelledby="news-title">
     <div class="section-intro"><h2 id="news-title">Новости игры</h2></div>
     <div class="news-list">
+      <article id="news-treasure-caves" class="expedition">
+        <div>
+          <time datetime="2026-12-30">30 декабря 2026</time>
+          <h3>За сокровищами в горные пещеры</h3>
+          <p>Утренняя дымка рассеивается, и до заката стоит ясная погода. У каждого из десяти биомов теперь есть свой зверь и свой добываемый блок. В горах ищите горных козлов и голубой гранит, а в березняках — лисиц и медовый янтарь.</p>
+          <p>В новом мире с зерном <strong>1234</strong> идите от деревни на северо-восток. Золотая арка на миникарте укажет вход в Грот синего льда. За двумя фонарями начинается спуск к сундуку. Его охраняют драугр и дух инея.</p>
+          <a class="action solid" href="./play.html?seed=1234&amp;autostart" data-goal="play_click"><svg class="ic" aria-hidden="true"><use href="#play"/></svg>Играть в мире 1234</a>
+        </div>
+        <img src="./site/grotto.webp" loading="lazy" alt="Каменная арка с двумя фонарями у входа в Грот синего льда">
+      </article>
       <article id="news-allied-village-invites">
         <time datetime="2026-12-28">28 декабря 2026</time>
         <h3>Друг может сразу возглавить союзную деревню</h3>
@@ -142,6 +152,8 @@
     </div>
   </section>
   <section class="wrap section" id="gallery"><div class="kicker"><i class="slashes" aria-hidden="true"></i> Галерея</div><div class="section-intro"><h2>Кадры из игры</h2></div><div class="gallery">
+    <a href="./site/cinder.webp"><img loading="lazy" src="./site/cinder.webp" alt="Пепельный страж охраняет сундук в подземной кузне"><span>Кузня под горой</span></a>
+    <a href="./site/grotto.webp"><img loading="lazy" src="./site/grotto.webp" alt="Вход в Грот синего льда с двумя фонарями"><span>Грот синего льда</span></a>
     <a href="./site/hero.webp"><img loading="lazy" src="./site/hero.webp" alt="Панорама крепости на закате"><span>Панорама мира</span></a>
     <a href="./site/village.webp"><img loading="lazy" src="./site/village.webp" alt="Поселение с высоты"><span>Поселение</span></a>
     <a href="./site/expedition.webp"><img loading="lazy" src="./site/expedition.webp" alt="Жители на улице у ратуши"><span>У ратуши</span></a>

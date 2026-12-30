@@ -291,6 +291,10 @@ export class Renderer {
       far = haze + (far - haze) * Math.max(cave, Math.min(1, fogW * 1.3));
       this.scene.fog.near = Math.max(this.scene.fog.near, far * 0.04);
     }
+    // In clear daylight only fade the outer edge of the rendered world.
+    // Retain the close fog in caves and blend back to night at dusk.
+    const clearDay = THREE.MathUtils.smoothstep(t, .25, .30) * (1 - THREE.MathUtils.smoothstep(t, .78, .82));
+    this.scene.fog.near = THREE.MathUtils.lerp(this.scene.fog.near, far * .82, clearDay * (1 - cave));
     this.scene.fog.far = far;
     const camFar = ft?.active ? HAZE[ft.quality] + 100 : 800;
     if (this.camera.far !== camFar) { this.camera.far = camFar; this.camera.updateProjectionMatrix(); }
