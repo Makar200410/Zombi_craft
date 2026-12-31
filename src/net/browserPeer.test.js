@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswer, browserAnswerLink, browserInvitation, browserInvitationId, browserInvitationRelation, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserRelay, decodeCode, publishBrowserAnswer } from './browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswer, browserAnswerLink, browserInvitation, browserInvitationId, browserInvitationRelation, browserInvitationRole, browserInviteLink, browserInviteShare, browserPeer, browserPeerReadiness, browserRelay, decodeCode, publishBrowserAnswer } from './browserPeer.js';
+
+test('browser readiness gives a local, actionable WebRTC explanation', () => {
+  assert.deepEqual(browserPeerReadiness({}), {
+    id: 'unsupported',
+    text: 'Прямое подключение недоступно',
+    detail: 'Нужен современный браузер с поддержкой WebRTC. Можно играть через Windows/Android-хост.',
+    ok: false,
+  });
+  assert.deepEqual(browserPeerReadiness({ RTCPeerConnection: class {} }), {
+    id: 'ready',
+    text: 'Браузер готов к подключению',
+    detail: 'Держите обе вкладки открытыми и подключите устройства к одной сети Wi‑Fi или точке доступа.',
+    ok: true,
+  });
+});
 
 test('invitation codes are directional and tolerate chat line wrapping', () => {
   const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';

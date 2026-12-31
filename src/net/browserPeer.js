@@ -67,6 +67,27 @@ export function browserAnswer(url = location.href) {
 export const BROWSER_ANSWER_CHANNEL = 'zc-browser-answer-v1';
 export const BROWSER_ANSWER_STORAGE = 'zc_browser_answer_v1';
 
+/**
+ * Explain whether this browser can start the direct party before the player
+ * copies a long invitation. The check is deliberately local: no SDP or
+ * network address is sent anywhere.
+ */
+export function browserPeerReadiness(scope = globalThis) {
+  const supported = typeof scope?.RTCPeerConnection === 'function';
+  if (!supported) return {
+    id: 'unsupported',
+    text: 'Прямое подключение недоступно',
+    detail: 'Нужен современный браузер с поддержкой WebRTC. Можно играть через Windows/Android-хост.',
+    ok: false,
+  };
+  return {
+    id: 'ready',
+    text: 'Браузер готов к подключению',
+    detail: 'Держите обе вкладки открытыми и подключите устройства к одной сети Wi‑Fi или точке доступа.',
+    ok: true,
+  };
+}
+
 /** Send an answer from a short-lived return tab to the still-open host tab. */
 export function publishBrowserAnswer(url = location.href, scope = globalThis) {
   const reply = browserAnswer(url);

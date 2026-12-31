@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer } from '../net/browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer, browserPeerReadiness } from '../net/browserPeer.js';
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
@@ -14,6 +14,8 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   let peer = relay?.pendingPeer;
   if (peer?.inviteMode) inviteRole = peer.inviteMode;
   const status = h('div.zc-note', { role: 'status' });
+  const readiness = browserPeerReadiness();
+  const readinessNote = h('div.zc-note' + (readiness.ok ? '' : '.warn'), { role: 'status' }, readiness.text + '. ' + readiness.detail);
   const activeInviteMode = () => host && peer?.readyState === 0 ? peer.inviteMode : inviteRole;
   const copy = menu.btn(host ? 'Скопировать приглашение' : 'Скопировать ответ', async () => {
     output.select();
@@ -98,6 +100,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
     } finally { creating = false; create.disabled = false; }
   };
   const create = menu.btn(host ? 'Создать приглашение' : 'Получить новый ответ', createCode, 'small');
+  if (!readiness.ok) create.disabled = true;
   if (linkedGuest) {
     input.hidden = true;
     create.hidden = true;
@@ -137,6 +140,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   }, 'small') : null;
   const box = h('div.zc-net-box',
     h('b', 'Два браузера в одной сети Wi-Fi'),
+    readinessNote,
     h('div.zc-note', host
       ? '1. Создайте ссылку и отправьте другу. 2. Откройте его ссылку-ответ — игра подключит друга сама. Держите вкладку открытой.'
       : linkedGuest
