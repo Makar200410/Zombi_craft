@@ -26,6 +26,18 @@ export function clanDoctrine(leader) {
   return DOCTRINES[((leader.i % DOCTRINES.length) + DOCTRINES.length) % DOCTRINES.length];
 }
 
+/** Apply the player clan's advantage without changing the save format. */
+export function clanCost(cost = {}, doctrine, kind = 'build') {
+  const multiplier = doctrine?.id === 'builders' && (kind === 'build' || kind === 'upgrade')
+    ? doctrine.buildCost : 1;
+  return Object.fromEntries(Object.entries(cost).map(([key, value]) => [key, value > 0 ? Math.max(1, Math.ceil(value * multiplier)) : value]));
+}
+
+/** Merchant clans get a better exchange rate at their own market. */
+export function clanMarketMultiplier(doctrine) {
+  return doctrine?.id === 'merchants' ? 0.85 : 1;
+}
+
 /** Player-facing shared objective for a doctrine. Progress is always an integer from 0 to 100. */
 export function clanGoal(id, stats = {}) {
   let text, progress;

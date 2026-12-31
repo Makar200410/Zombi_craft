@@ -128,6 +128,14 @@ export class Rivals {
   }
   _basePower(r) { return r.army * (1 + r.tier * 0.35); }
   power(r) { return this._basePower(r) * this.clanDoctrine(r.i).power; }
+  /** Doctrine selected by the strongest town in the player's strategic clan. */
+  playerDoctrine() {
+    const members = allianceComponents(this.list.length, this.pacts, this.list.map(r => r.owner))
+      .find(group => group.includes('P')) || ['P'];
+    const leader = members.filter(side => side !== 'P').map(i => this.list[i]).filter(Boolean)
+      .reduce((best, r) => !best || this._basePower(r) > this._basePower(best) ? r : best, null);
+    return clanDoctrine(leader);
+  }
   /** Is town i an enemy of the village this computer runs? (the host's, or a joined ruler's own town) */
   foeOfHome(i) {
     const net = this.game.net, me = net?.ownVillage ? net.siegeTown : 'P';
@@ -139,7 +147,7 @@ export class Rivals {
     let d = 4 + (g.state.age | 0) * 3;
     d += (v?.villagersByJob?.('guard').length || 0) * 2.5;
     for (const b of v?.buildings || []) if (b.state === 'complete' && TOWERS.has(b.type)) d += 3 + (b.level || 1);
-    return d;
+    return d * this.playerDoctrine().power;
   }
 
   clanDoctrine(side) {
