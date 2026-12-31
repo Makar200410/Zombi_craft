@@ -67,6 +67,13 @@ export function browserAnswer(url = location.href) {
 export const BROWSER_ANSWER_CHANNEL = 'zc-browser-answer-v1';
 export const BROWSER_ANSWER_STORAGE = 'zc_browser_answer_v1';
 
+/** Stable UI state for the invite flow, including whether a fresh attempt is useful. */
+export function browserPeerStatus(readyState, closeReason = '') {
+  if (readyState === 1) return { id: 'connected', text: 'Подключено', tone: 'good', retry: false };
+  if (readyState === 3) return { id: 'closed', text: closeReason || 'Соединение закрыто', tone: 'bad', retry: true };
+  return { id: 'waiting', text: 'Ожидаем ответ друга…', tone: 'wait', retry: false };
+}
+
 /** Send an answer from a short-lived return tab to the still-open host tab. */
 export function publishBrowserAnswer(url = location.href, scope = globalThis) {
   const reply = browserAnswer(url);
