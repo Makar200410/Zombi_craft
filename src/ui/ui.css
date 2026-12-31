@@ -1013,6 +1013,12 @@
 /* network game box in the pause menu */
 .zc-net-box { padding: 10px 12px; border-radius: 10px; background: rgba(60, 120, 60, 0.18); border: 1px solid rgba(120, 220, 120, 0.35); display: flex; flex-direction: column; gap: 6px; }
 .zc-net-box b { color: #c8ffb0; }
+.zc-net-connection { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); }
+.zc-net-connection::before { content:''; width:7px; height:7px; border-radius:50%; background:#d0ad65; }
+.zc-net-connection.good { color:#9fe3a0; }
+.zc-net-connection.good::before { background:#8cff8c; box-shadow:0 0 7px #8cff8c; }
+.zc-net-connection.bad { color:#ff9b8e; }
+.zc-net-connection.bad::before { background:#ff6a5a; }
 .zc-rivals-btn { top: calc(var(--st) + 84px + 174px); }
 .o-portrait .zc-rivals-btn { top: calc(var(--st) + 44px + 76px + 162px); }
 .o-short .zc-rivals-btn { top: calc(var(--st) + 66px + 150px); }

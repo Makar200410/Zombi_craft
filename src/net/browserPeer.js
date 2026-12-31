@@ -67,6 +67,13 @@ export function browserAnswer(url = location.href) {
 export const BROWSER_ANSWER_CHANNEL = 'zc-browser-answer-v1';
 export const BROWSER_ANSWER_STORAGE = 'zc_browser_answer_v1';
 
+/** Stable Russian labels for the small connection indicator in the invite flow. */
+export function browserPeerStatus(readyState, closeReason = '') {
+  if (readyState === 1) return { id: 'connected', text: 'Подключено', tone: 'good' };
+  if (readyState === 3) return { id: 'closed', text: closeReason || 'Соединение закрыто', tone: 'bad' };
+  return { id: 'waiting', text: 'Ожидаем ответ друга…', tone: 'wait' };
+}
+
 /** Send an answer from a short-lived return tab to the still-open host tab. */
 export function publishBrowserAnswer(url = location.href, scope = globalThis) {
   const reply = browserAnswer(url);
@@ -150,10 +157,16 @@ export function browserPeer({ answerTimeout = 30000, reconnectTimeout = 10000 } 
   };
   const socket = {
     readyState: 0,
+    onstatechange: null,
+    _setState(next) {
+      if (socket.readyState === next) return;
+      socket.readyState = next;
+      socket.onstatechange?.(browserPeerStatus(socket.readyState, socket.closeReason));
+    },
     close(reason = '') {
       if (socket.readyState === 3) return;
-      socket.readyState = 3;
       socket.closeReason = reason;
+      socket._setState(3);
       clearDeadline();
       pc.close();
       socket.onclose?.();
@@ -198,7 +211,7 @@ export function browserPeer({ answerTimeout = 30000, reconnectTimeout = 10000 } 
       socket.onmessage?.({ data: message });
     }
   };
-  channel.onopen = () => { clearDeadline(); socket.readyState = 1; socket.onopen?.(); };
+  channel.onopen = () => { clearDeadline(); socket._setState(1); socket.onopen?.(); };
   channel.onclose = channel.onerror = () => socket.close();
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === 'connected') clearDeadline();
