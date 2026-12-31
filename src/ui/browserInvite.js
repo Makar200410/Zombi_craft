@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer } from '../net/browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer, browserPeerStatus } from '../net/browserPeer.js';
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
@@ -14,6 +14,8 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   let peer = relay?.pendingPeer;
   if (peer?.inviteMode) inviteRole = peer.inviteMode;
   const status = h('div.zc-note', { role: 'status' });
+  const retry = menu.btn('Повторить подключение', () => createCode(), 'small');
+  retry.hidden = true;
   const activeInviteMode = () => host && peer?.readyState === 0 ? peer.inviteMode : inviteRole;
   const copy = menu.btn(host ? 'Скопировать приглашение' : 'Скопировать ответ', async () => {
     output.select();
@@ -74,11 +76,15 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       const closed = peer.onclose;
       peer.onclose = () => {
         closed?.();
-        if (current === peer) status.textContent = current.closeReason || 'Связь закрыта. Создайте новые коды.';
+        if (current === peer) {
+          status.textContent = current.closeReason || 'Связь закрыта. Создайте новые коды.';
+          retry.hidden = !browserPeerStatus(current.readyState, current.closeReason).retry;
+        }
       };
       peer.onopen = () => {
         disposeAnswerInbox?.();
         if (host && relay.pendingPeer === current) relay.pendingPeer = null;
+        retry.hidden = true;
         status.textContent = host
           ? 'Друг подключён. Можно создать приглашение для следующего игрока.'
           : 'Соединение установлено';
@@ -94,6 +100,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
           : 'Верните этот код хозяину и дождитесь подключения.';
     } catch (error) {
       if (created && peer?.readyState === 0) peer.close();
+      retry.hidden = false;
       status.textContent = error.message;
     } finally { creating = false; create.disabled = false; }
   };
@@ -142,7 +149,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       : linkedGuest
         ? 'Игра сама готовит ответ. Отправьте хозяину ссылку-ответ и держите вкладку открытой до подключения.'
         : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
-    ...(host ? [roleChoice, create, codes, status, input, paste, accept] : [input, create, status, codes]));
+    ...(host ? [roleChoice, create, retry, codes, status, input, paste, accept] : [input, create, retry, status, codes]));
 
   if (host) {
     let channel = null;
