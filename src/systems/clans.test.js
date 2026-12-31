@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal, HOME_SIDE } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanCost, clanDoctrine, clanGoal, clanMarketMultiplier, HOME_SIDE } from './clans.js';
 
 test('alliances form transitive strategic clans', () => {
   assert.deepEqual(allianceComponents(4, ['0:P', '0:2', '1:3']), [
@@ -31,6 +31,14 @@ test('the strongest town gives its clan a stable doctrine', () => {
   assert.equal(clanDoctrine({ i: 1 }).id, 'builders');
   assert.equal(clanDoctrine({ i: 2 }).id, 'warriors');
   assert.equal(clanDoctrine({ i: 5 }).id, 'warriors');
+});
+
+test('clan advantages reach the player economy', () => {
+  const builders = clanDoctrine({ i: 1 });
+  assert.deepEqual(clanCost({ wood: 100, stone: 1 }, builders, 'build'), { wood: 85, stone: 1 });
+  assert.deepEqual(clanCost({ wood: 100 }, builders, 'upgrade'), { wood: 85 });
+  assert.equal(clanMarketMultiplier(clanDoctrine({ i: 0 })), 0.85);
+  assert.equal(clanMarketMultiplier(builders), 1);
 });
 
 test('clan goals report useful bounded progress for every doctrine', () => {

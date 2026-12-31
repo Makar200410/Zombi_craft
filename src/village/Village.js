@@ -13,6 +13,7 @@ import { collides } from '../world/physics.js';
 import { Placement } from './placement.js';
 import { GhostLayer, Scaffold, makeRing, makeRect, disposeObj, jobLabelTexture } from './visuals.js';
 import { pickName, JOBS, JOB_ORDER } from './names.js';
+import { clanCost, clanMarketMultiplier } from '../systems/clans.js';
 
 const MAX_VILLAGERS = 40;
 /** What goods are worth at the market (see Village.exchange): gold is dear, so swapping always loses a lot. */
@@ -290,7 +291,7 @@ export class Village {
     const def = typeof typeId === 'string' ? BUILDING_TYPES[typeId] : typeId;
     if (!def) return {};
     const thLv = Math.max(1, this.townHall?.level || 1, (this.game?.state?.age | 0) + 1);
-    return buildingBuildCostForTownHall(def, thLv);
+    return clanCost(buildingBuildCostForTownHall(def, thLv), this.game.rivals?.playerDoctrine?.(), 'build');
   }
   /** Can this type be built at all right now? {ok, reason, hard} (hard = research/limit, not just cost) */
   canPlace(typeId) {
@@ -505,9 +506,9 @@ export class Village {
       if (L >= 4) c.iron = 20 * (L - 3);
       if (L >= 6) { c.crystal = 10 * (L - 5); c.steel = 25 * (L - 5); }
       if (L >= 8) c.uranium = 10 * (L - 7);
-      return c;
+      return clanCost(c, this.game.rivals?.playerDoctrine?.(), 'upgrade');
     }
-    return buildingUpgradeCostToLevel(b.def, L + 1);
+    return clanCost(buildingUpgradeCostToLevel(b.def, L + 1), this.game.rivals?.playerDoctrine?.(), 'upgrade');
   }
   upgradeTime(b) { return (b.type === 'town_hall' ? 40 : 20) + 20 * (b.level || 1); }
   /** How many upgrades may run at once: one per two builders (at least one). */
@@ -1943,7 +1944,7 @@ export class Village {
     const m = this.buildings.filter(b => b.type === 'market' && b.state === 'complete').sort((a, b) => (b.level || 1) - (a.level || 1))[0];
     if (!m || !MARKET_VALUE[give] || !MARKET_VALUE[get] || give === get) return null;
     const markup = Math.max(1.6, 2.6 - 0.12 * ((m.level || 1) - 1));
-    return Math.max(1, Math.ceil(MARKET_VALUE[get] / MARKET_VALUE[give] * markup));
+    return Math.max(1, Math.ceil(MARKET_VALUE[get] / MARKET_VALUE[give] * markup * clanMarketMultiplier(this.game.rivals?.playerDoctrine?.())));
   }
   /** Swap goods at the market: n of `get` for exchangeRate × n of `give`. */
   exchange(give, get, n = 1) {
