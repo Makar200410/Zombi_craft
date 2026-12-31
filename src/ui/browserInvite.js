@@ -1,5 +1,5 @@
 import { h } from './dom.js';
-import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer } from '../net/browserPeer.js';
+import { BROWSER_ANSWER_CHANNEL, BROWSER_ANSWER_STORAGE, browserAnswerLink, browserInvitationId, browserInviteLink, browserInviteShare, browserPeer, browserPeerStatus } from '../net/browserPeer.js';
 
 export function browserInvite(menu, relay, join, initialOffer = '') {
   const host = !!relay;
@@ -14,6 +14,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
   let peer = relay?.pendingPeer;
   if (peer?.inviteMode) inviteRole = peer.inviteMode;
   const status = h('div.zc-note', { role: 'status' });
+  const connection = h('div.zc-net-connection.wait', { role: 'status', 'aria-live': 'polite' }, 'Ожидаем ответ друга…');
   const activeInviteMode = () => host && peer?.readyState === 0 ? peer.inviteMode : inviteRole;
   const copy = menu.btn(host ? 'Скопировать приглашение' : 'Скопировать ответ', async () => {
     output.select();
@@ -84,6 +85,10 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
           : 'Соединение установлено';
         if (!host && menu.pendingPeer === current && input.isConnected) join(current);
       };
+      peer.onstatechange = ({ id, text: label, tone }) => {
+        connection.className = 'zc-net-connection ' + tone;
+        connection.textContent = label;
+      };
       output.value = await peer.code(host ? undefined : input.value);
       if (host) peer.invitation = output.value;
       codes.hidden = false;
@@ -92,6 +97,9 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
         : linkedGuest
           ? 'Ответ готов. Отправьте его хозяину и не закрывайте эту вкладку.'
           : 'Верните этот код хозяину и дождитесь подключения.';
+      const initial = browserPeerStatus(peer.readyState, peer.closeReason);
+      connection.className = 'zc-net-connection ' + initial.tone;
+      connection.textContent = initial.text;
     } catch (error) {
       if (created && peer?.readyState === 0) peer.close();
       status.textContent = error.message;
@@ -142,7 +150,7 @@ export function browserInvite(menu, relay, join, initialOffer = '') {
       : linkedGuest
         ? 'Игра сама готовит ответ. Отправьте хозяину ссылку-ответ и держите вкладку открытой до подключения.'
         : 'Отправьте готовый ответ хозяину и держите вкладку открытой. Коды содержат сетевые адреса.'),
-    ...(host ? [roleChoice, create, codes, status, input, paste, accept] : [input, create, status, codes]));
+    ...(host ? [roleChoice, create, codes, connection, status, input, paste, accept] : [input, create, connection, status, codes]));
 
   if (host) {
     let channel = null;
