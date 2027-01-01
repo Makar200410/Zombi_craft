@@ -45,6 +45,29 @@ export function clanGoal(id, stats = {}) {
   return { text, progress: Math.max(0, Math.min(100, Math.round(progress))) };
 }
 
+/** A short, actionable order for the next shared turn. Kept derived so old saves remain compatible. */
+export function clanPlan(id, stats = {}) {
+  if (id === 'merchants') {
+    const target = Math.max(500, (stats.size || 1) * 500);
+    const current = Math.max(0, Math.floor(stats.wealth || 0));
+    return current >= target
+      ? { action: 'Закрепить успех', detail: 'Созовите совет и получите усиленный торговый караван.' }
+      : { action: 'Копить казну', detail: `Нужно ещё ${Math.max(0, target - current)} богатства: торгуйте и не тратьте казну впустую.` };
+  }
+  if (id === 'warriors') {
+    const enemy = Math.max(1, Math.round(stats.strongestEnemy || 0));
+    const current = Math.max(0, Math.round(stats.power || 0));
+    return current >= enemy
+      ? { action: 'Закрепить превосходство', detail: 'Укрепите союз и выберите слабейшую вражескую деревню для удара.' }
+      : { action: 'Собрать войско', detail: `Сила клана ${current}/${enemy}: нанимайте воинов и держите союзников рядом.` };
+  }
+  const tiers = (stats.tiers || []).map(t => Math.max(0, Math.min(10, t || 0))).sort((a, b) => a - b);
+  const lowest = tiers[0] || 0;
+  return lowest >= 10
+    ? { action: 'Закрепить развитие', detail: 'Созовите совет и направьте обозы на оборону или следующий союз.' }
+    : { action: 'Поднять отстающую деревню', detail: `Самая слабая деревня в эпохе ${lowest}: помогите ей ресурсами и стройкой.` };
+}
+
 /** Supplies a player village can request from its allies once per day. A completed goal doubles them forever. */
 export function clanCouncilBoon(id, allies = 1, renowned = false) {
   const scale = Math.max(1, Math.min(3, allies | 0)) * (renowned ? 2 : 1);

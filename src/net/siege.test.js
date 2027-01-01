@@ -28,7 +28,10 @@ test('ruler income and clan briefing include the active doctrine', () => {
   assert.deepEqual(siege.clanState(town), {
     name: 'Торговая лига',
     bonus: 'Богатство деревень растёт на 20% быстрее.',
+    members: 1,
+    power: 0,
     goal: { text: 'Общая цель', progress: 42 },
+    plan: undefined,
   });
 });
 

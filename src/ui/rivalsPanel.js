@@ -87,7 +87,8 @@ export class RivalsPanel {
       if (t.clan) this.body.append(h('div.zc-rv-town', { style: `border-left-color:${t.color}` },
         h('div.zc-rv-head', h('b', `Доктрина: ${t.clan.name}`), h('span.zc-rv-st', `${t.clan.goal.progress}%`)),
         h('div.zc-rv-line', t.clan.bonus),
-        h('div.zc-rv-line', `Общая цель: ${t.clan.goal.text}`)));
+        h('div.zc-rv-line', `Общая цель: ${t.clan.goal.text}`),
+        t.clan.plan ? h('div.zc-rv-line', `План на сейчас: ${t.clan.plan.action} — ${t.clan.plan.detail}`) : null));
       this.body.append(...this.ui.siege.diplomacy(t));
       return;
     }
@@ -118,7 +119,8 @@ export class RivalsPanel {
         return h('div.zc-rv-line', { style: `color:${clan.color}` },
           `${clan.name}: сила ${Math.round(clan.power)} · ${members}`,
           h('div', `Доктрина: ${clan.doctrine.name} — ${clan.doctrine.bonus}`),
-          h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`));
+          h('div', `Цель: ${clan.goal.text} · ${clan.goal.progress}%`),
+          clan.plan ? h('div', `План: ${clan.plan.action} — ${clan.plan.detail}`) : null);
       }),
       ownClan?.goal?.progress >= 100 ? h('div.zc-rv-btns',
         h('button.zc-chipbtn.ui-i' + (ownClan.goal.claimed ? '.off' : '.sel'), {
