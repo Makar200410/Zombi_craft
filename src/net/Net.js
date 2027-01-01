@@ -475,6 +475,7 @@ export class Net {
           else if (d.act === 'peace' && r) say(R.propose('P', r.i, 'peace'));
           else if (d.act === 'unally' && r) R.breakPact(r.i, 'P');
           else if (d.act === 'support' && r) R.supportAlly(r);
+          else if (d.act === 'rally') R?.rallyClan();
           else if (d.act === 'council') R?.callClanCouncil();
           else if (d.act === 'goal') R?.claimClanGoal();
           else if (d.act === 'buy' && r) R.offerPeace(r);
@@ -502,7 +503,7 @@ export class Net {
     this._pvFigures();
     const st = g.state;
     this._resT = (this._resT || 0) + 1;
-    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])] };
+    const base = { t: 'snap', seq: ++this._seq, tod: +st.timeOfDay.toFixed(4), day: st.day, age: st.age | 0, wave: g.waves?.currentWave | 0, weather: g.weather?.type, clanBoonDay: st.clanBoonDay | 0, clanRallyDay: st.clanRallyDay | 0, clanGoalsClaimed: [...(st.clanGoalsClaimed || [])] };
     if (this._resT % 5 === 0) base.res = st.resources;
     // everybody: host + joined players
     const heroes = [];
@@ -788,7 +789,7 @@ export class Net {
     st.day = m.day;
     const own = this.siegeRole === 'hero';          // a ruler of another town keeps their own age and treasury
     if (own) st.age = m.age;
-    if (own) syncClanCouncilDay(st, m.clanBoonDay, m.clanGoalsClaimed, (...args) => g.bus.emit(...args));
+    if (own) syncClanCouncilDay(st, m.clanBoonDay, m.clanGoalsClaimed, (...args) => g.bus.emit(...args), m.clanRallyDay);
     if (m.res && own) { for (const k in st.resources) st.resources[k] = 0; Object.assign(st.resources, m.res); g.bus.emit('resources:changed', { resources: st.resources }); }
     if (g.waves && !this.ownVillage) g.waves.currentWave = m.wave;
     if (m.weather && g.weather && g.weather.type !== m.weather) g.weather.set(m.weather);
