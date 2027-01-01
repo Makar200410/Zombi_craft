@@ -72,6 +72,15 @@ export class SiegePanel {
       // a real village of one's own: it is built and run in the command mode, here are its army and its treaties
       const st = this.game.state;
       this.sum.textContent = `Золото ${Math.floor(st.resources.gold || 0)} · войско ${t.army}/${t.cap} · ${AGES[st.age | 0]?.name || ''}`;
+      if (t.clan) {
+        const goal = t.clan.goal;
+        this.body.append(this._card('#b08cff', `Клан: ${t.clan.name}`, [
+          t.clan.bonus,
+          `Общая сила ${t.clan.power || 0} · деревень в клане ${t.clan.members || 1}`,
+          goal ? `Общая цель: ${goal.text} · ${goal.progress}%${goal.progress >= 100 ? ' — выполнено!' : ''}` : null,
+          'Развивайте свою деревню и помогайте союзникам: общий прогресс влияет на поставки совета и сопротивление соседям.',
+        ]));
+      }
       this.body.append(this._card(t.color, `«${t.name}» — ваша деревня`, [
         'Стройте, назначайте жителей на работы, улучшайте ратушу и здания, исследуйте и переходите в новые эпохи — в «Командовании» (Tab), как в своей деревне.',
         'Здесь — войско деревни (воины охраняют её и ходят в походы) и дипломатия с другими игроками и деревнями.',

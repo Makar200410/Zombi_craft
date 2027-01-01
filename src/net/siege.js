@@ -332,7 +332,13 @@ export class Siege {
   clanState(r) {
     const clan = this.rivals.clans().find(c => c.members.includes(r.i));
     if (!clan) return null;
-    return { name: clan.doctrine.name, bonus: clan.doctrine.bonus, goal: clan.goal };
+    return {
+      name: clan.doctrine.name,
+      bonus: clan.doctrine.bonus,
+      members: clan.members.length,
+      power: Math.round(clan.power || 0),
+      goal: clan.goal,
+    };
   }
   _villageCenter() { const th = this.game.village?.townHall; return th?.center || { x: this.game.world.size / 2, z: this.game.world.size / 2 }; }
 
