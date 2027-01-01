@@ -198,7 +198,7 @@ function clanSupportWorld({ allied = true, resources = { food: 30, wood: 20 }, d
   const town = { i: 0, name: 'Берёзовка', wealth: 25, owner: null, commander: null, pvData: null };
   const rivals = Object.assign(Object.create(null), {
     game: { state, bus: { emit(type, data) { if (type === 'toast') messages.push(data); } } },
-    clans: () => allied ? [{ player: true, members: ['P', town.i] }] : [{ player: true, members: ['P'] }, { player: false, members: [town.i] }],
+    clans: () => allied ? [{ player: true, members: ['P', town.i], towns: [town] }] : [{ player: true, members: ['P'], towns: [] }, { player: false, members: [town.i], towns: [town] }],
   });
   return { rivals, town, state, messages };
 }
@@ -213,6 +213,33 @@ test('the shared village can support an AI ally once per day', async () => {
   assert.match(messages.at(-1).text, /Берёзовка.*\+75/);
   assert.equal(Rivals.prototype.supportAlly.call(rivals, town), false);
   assert.equal(town.wealth, 100);
+});
+
+test('the player clan can raise a daily defensive rally for its villages', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const world = clanSupportWorld({ resources: { food: 40, wood: 30 }, day: 5 });
+  world.state.clanRallyDay = 0;
+  world.state.resources.iron = 0;
+  world.town.army = 3;
+  world.town.armyCap = 10;
+  assert.equal(Rivals.prototype.rallyClan.call(world.rivals), true);
+  assert.deepEqual(world.state.resources, { food: 0, wood: 0, iron: 0 });
+  assert.equal(world.state.clanRallyDay, 5);
+  assert.equal(world.town.army, 5);
+  assert.equal(Rivals.prototype.rallyClan.call(world.rivals), false);
+  assert.equal(world.town.army, 5);
+});
+
+test('clan rally needs an ally and enough supplies', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const solo = clanSupportWorld({ resources: { food: 40, wood: 30 } });
+  solo.rivals.clans = () => [{ player: true, members: ['P'] }];
+  solo.state.clanRallyDay = 0;
+  assert.equal(Rivals.prototype.rallyClan.call(solo.rivals), false);
+  const poor = clanSupportWorld({ resources: { food: 39, wood: 30 } });
+  poor.state.clanRallyDay = 0;
+  assert.equal(Rivals.prototype.rallyClan.call(poor.rivals), false);
+  assert.deepEqual(poor.state.resources, { food: 39, wood: 30 });
 });
 
 test('clan support rejects enemies, shortages and player-run towns', async () => {

@@ -64,6 +64,7 @@ export class RivalsPanel {
     else if (act === 'peace') say(R.propose('P', town, 'peace'));
     else if (act === 'unally') R.breakPact(town, 'P');
     else if (act === 'support' && r) R.supportAlly(r);
+    else if (act === 'rally') R.rallyClan();
     else if (act === 'council') R.callClanCouncil();
     else if (act === 'goal') R.claimClanGoal();
     else if (act === 'buy' && r) R.offerPeace(r);
@@ -108,6 +109,7 @@ export class RivalsPanel {
           h('button.zc-chipbtn.ui-i', { onclick: () => this._dip('answer', null, { id: o.id, yes: 0 }) }, 'Отказать'))));
     }
     const councilUsed = this.game.state.clanBoonDay === this.game.state.day;
+    const rallyUsed = this.game.state.clanRallyDay === this.game.state.day;
     const councilGoods = Object.entries(ownClan?.council?.resources || {}).map(([key, amount]) => `${RESOURCE_LABELS[key] || key} +${amount}`).join(', ');
     this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#9fe3a0' },
       h('div.zc-rv-head', h('b', 'Кланы и баланс сил'), h('span.zc-rv-st', `${clans.length} кланов`)),
@@ -132,6 +134,14 @@ export class RivalsPanel {
           title: councilUsed ? 'Совет снова соберётся завтра' : `Получить от союзников до: ${councilGoods}`,
           onclick: () => this._dip('council', null),
         }, councilUsed ? 'Припасы совета получены' : `Созвать совет: до ${councilGoods}`)) : null));
+    if (ownClan?.members.length > 1) this.body.append(h('div.zc-rv-town', { style: 'border-left-color:#ffb259' },
+      h('div.zc-rv-head', h('b', 'Общая граница')),
+      h('div.zc-rv-line', rallyUsed ? 'Клановое ополчение уже собрано сегодня: оборона вашей деревни +12.' : 'Соберите ополчение: ваша деревня получит +12 к обороне, а самостоятельные союзники — по 2 воина.'),
+      h('div.zc-rv-btns', h('button.zc-chipbtn.ui-i' + (rallyUsed ? '.off' : '.sel'), {
+        disabled: rallyUsed,
+        title: rallyUsed ? 'Новое ополчение можно собрать завтра' : 'Цена: 40 еды и 30 дерева',
+        onclick: () => this._dip('rally', null),
+      }, rallyUsed ? 'Ополчение собрано' : 'Собрать ополчение'))));
     for (const m of ms) {
       const r = m.r, [st, col] = STATUS[m.status];
       const foes = R.warsOf(r.i).map(i => R.get(i)?.name).filter(Boolean);

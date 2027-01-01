@@ -139,6 +139,7 @@ export class Rivals {
     let d = 4 + (g.state.age | 0) * 3;
     d += (v?.villagersByJob?.('guard').length || 0) * 2.5;
     for (const b of v?.buildings || []) if (b.state === 'complete' && TOWERS.has(b.type)) d += 3 + (b.level || 1);
+    if (g.state.clanRallyDay === g.state.day) d += 12;
     return d;
   }
 
@@ -794,6 +795,36 @@ export class Rivals {
     r.clanSupportDay = st.day;
     g.bus.emit('toast', { text: `Припасы доставлены в «${r.name}»: развитие +75`, kind: 'good', share: true });
     g.bus.emit('rivals:changed', { i: r.i });
+    return true;
+  }
+  /** Muster the player clan once per day: a shared defensive push for the home village and its allies. */
+  rallyClan() {
+    const g = this.game, st = g.state;
+    const clan = this.clans().find(item => item.player);
+    const allies = (clan?.members.length || 0) - 1;
+    if (allies < 1) {
+      g.bus.emit('toast', { text: 'Для кланового ополчения нужна хотя бы одна союзная деревня', kind: 'warn' });
+      return false;
+    }
+    if (st.clanRallyDay === st.day) {
+      g.bus.emit('toast', { text: 'Сегодня клановое ополчение уже собрано', kind: 'warn' });
+      return false;
+    }
+    const cost = { food: 40, wood: 30 };
+    if (!st.spend(cost)) {
+      g.bus.emit('toast', { text: 'Для ополчения нужны 40 еды и 30 дерева', kind: 'bad' });
+      return false;
+    }
+    st.clanRallyDay = st.day;
+    let trained = 0;
+    for (const r of clan.towns) {
+      if (r.owner === null && r.commander == null && !r.pvData) {
+        r.army = Math.min(r.armyCap || (r.tier * 5 + 4), (r.army || 0) + 2);
+        trained++;
+      }
+    }
+    g.bus.emit('toast', { text: `Клановое ополчение собрано: оборона вашей деревни +12${trained ? `, союзники получили +${trained * 2} воинов` : ''}`, kind: 'good', share: true });
+    g.bus.emit('rivals:changed', {});
     return true;
   }
   /** Ask the allied clan villages for doctrine-specific supplies once per game day. */
