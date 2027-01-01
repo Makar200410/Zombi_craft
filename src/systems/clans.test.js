@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal, HOME_SIDE } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal, clanPlan, HOME_SIDE } from './clans.js';
 
 test('alliances form transitive strategic clans', () => {
   assert.deepEqual(allianceComponents(4, ['0:P', '0:2', '1:3']), [
@@ -44,6 +44,13 @@ test('clan goals report useful bounded progress for every doctrine', () => {
     text: 'Стать сильнейшим кланом', progress: 100,
   });
   assert.equal(clanGoal('warriors', { power: 10, strongestEnemy: 1000 }).progress, 1);
+});
+
+test('clan plans turn each doctrine into an actionable next step', () => {
+  assert.match(clanPlan('merchants', { wealth: 120, size: 2 }).detail, /ещё 880/);
+  assert.match(clanPlan('builders', { tiers: [4, 2] }).detail, /эпохе 2/);
+  assert.match(clanPlan('warriors', { power: 30, strongestEnemy: 60 }).detail, /30\/60/);
+  assert.equal(clanPlan('builders', { tiers: [10, 10] }).action, 'Закрепить развитие');
 });
 
 test('clan council supplies match the doctrine and cap large alliances', () => {
