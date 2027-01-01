@@ -31,6 +31,7 @@ test('ruler income and clan briefing include the active doctrine', () => {
     members: 1,
     power: 0,
     goal: { text: 'Общая цель', progress: 42 },
+    plan: undefined,
   });
 });
 

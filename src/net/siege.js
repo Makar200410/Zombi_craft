@@ -338,6 +338,7 @@ export class Siege {
       members: clan.members.length,
       power: Math.round(clan.power || 0),
       goal: clan.goal,
+      plan: clan.plan,
     };
   }
   _villageCenter() { const th = this.game.village?.townHall; return th?.center || { x: this.game.world.size / 2, z: this.game.world.size / 2 }; }

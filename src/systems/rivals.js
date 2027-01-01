@@ -21,7 +21,7 @@ import { AGES } from './ages.js';
 import { mulberry32 } from '../core/rng.js';
 import { RESOURCE_LABELS } from '../core/items.js';
 import { TownLife } from './townLife.js';
-import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal } from './clans.js';
+import { allianceComponents, clanCouncilBoon, clanDoctrine, clanGoal, clanPlan } from './clans.js';
 
 const NAMES = ['Ольховка', 'Каменка', 'Сосновка', 'Берёзовый Лог', 'Заречье', 'Волчья Падь', 'Медвежий Угол', 'Красный Бор', 'Ясная Поляна', 'Луговое', 'Овражки', 'Дубравино'];
 export const RIVAL_COLORS = ['#d04040', '#4070d0', '#40b060', '#e0b030', '#9050d0', '#30b0c0', '#e07030', '#8a8a8a'];
@@ -166,7 +166,9 @@ export class Rivals {
       const wealth = clan.towns.reduce((sum, r) => sum + (Number.isFinite(r.wealth) ? r.wealth : 0), 0)
         + (clan.player ? (this.game.state.resources?.gold || 0) : 0);
       const tiers = [...clan.towns.map(r => r.tier), ...(clan.player ? [Math.min(10, (this.game.state.age | 0) + 1)] : [])];
-      clan.goal = clanGoal(clan.doctrine.id, { wealth, size: clan.members.length, tiers, power: clan.power, strongestEnemy });
+      const stats = { wealth, size: clan.members.length, tiers, power: clan.power, strongestEnemy };
+      clan.goal = clanGoal(clan.doctrine.id, stats);
+      clan.plan = clanPlan(clan.doctrine.id, stats);
       const renowned = !!clan.player && this.game.state.clanGoalsClaimed?.has(clan.doctrine.id);
       clan.goal.claimed = renowned;
       clan.council = clanCouncilBoon(clan.doctrine.id, clan.members.length - (clan.player ? 1 : 0), renowned);
