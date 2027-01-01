@@ -129,7 +129,10 @@ export class SiegePanel {
       } else if (rel === 'peace') {
         btns.push(this._btn('Предложить союз', () => this._cmd('ally', { town: key }), true));
         btns.push(this._btn('Объявить войну', () => this.ui.confirm(`Объявить войну: ${name}?`, 'Их союзники тоже вступят в войну против вас.', 'Война', () => this._cmd('war', { town: key })), false));
-      } else btns.push(this._btn('Расторгнуть союз', () => this._cmd('unally', { town: key }), false));
+      } else {
+        btns.push(this._btn('Расторгнуть союз', () => this._cmd('unally', { town: key }), false));
+        btns.push(this._btn('Отправить 60 богатства', () => this._cmd('support', { town: key }), true));
+      }
       return this._card(color, `${name} — ${REL[rel]}`, [info, ...extra], btns);
     };
     out.push(h('div.zc-rv-line', h('b', 'Дипломатия')));

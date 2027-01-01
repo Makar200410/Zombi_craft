@@ -42,3 +42,27 @@ test('an allied-village invitation creates a clan only after a rival town is ass
   assert.equal(applyInvitedAlliance(rivals, { role: 'hero' }, 'ally'), false);
   assert.deepEqual(alliances, [['P', 2]]);
 });
+
+test('player rulers can send one daily clan grant to the host', () => {
+  const town = { i: 1, name: 'Сосновая', owner: null, wealth: 100 };
+  const rivals = {
+    get: i => i === 1 ? town : null,
+    clans: () => [{ members: ['P', 1] }],
+  };
+  const state = {
+    day: 3,
+    resources: { gold: 0 },
+    canAfford: cost => (state.resources.gold || 0) >= (cost.gold || 0),
+    spend: cost => { state.resources.gold -= cost.gold || 0; },
+    add: (key, amount) => { state.resources[key] = (state.resources[key] || 0) + amount; },
+  };
+  const messages = [];
+  const siege = Object.assign(Object.create(Siege.prototype), {
+    game: { rivals, state, bus: { emit: (...args) => messages.push(args) } },
+  });
+  assert.equal(siege.clanAid(1, 'P'), null);
+  assert.equal(town.wealth, 40);
+  assert.equal(state.resources.gold, 60);
+  assert.equal(messages.at(-1)[0], 'rivals:changed');
+  assert.match(siege.clanAid(1, 'P'), /Сегодня/);
+});

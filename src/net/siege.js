@@ -233,6 +233,12 @@ export class Siege {
           return;
         }
         case 'unally': { const t = side(d.town); if (t !== null) R.breakPact(r.i, t); return; }
+        case 'support': {
+          const target = side(d.town);
+          const why = this.clanAid(r.i, target);
+          if (why) return say(why, 'bad');
+          return say('Клановая помощь отправлена: 60 богатства', 'good');
+        }
         case 'answer': R.answer(d.id | 0, !!d.yes, p.cid); return;
       }
       return;
@@ -328,6 +334,33 @@ export class Siege {
   townIncome(r) {
     const doctrine = this.rivals.clanDoctrine(r.i);
     return Math.round((r.pop * 0.05 + r.tier * 0.4) * (r.drive || 1) * (1 + 0.1 * ((r.hall || 1) - 1)) * doctrine.income * 60);
+  }
+  /** Transfer a small daily grant between members of the player's clan. */
+  clanAid(from, to) {
+    const g = this.game, R = this.rivals;
+    const source = from === 'P' ? null : R?.get(from);
+    const target = to === 'P' ? null : R?.get(to);
+    const clan = R?.clans?.().find(c => c.members.includes(from) && c.members.includes(to));
+    if (!clan) return 'Помощь можно отправить только союзнику своего клана';
+    if (from !== 'P' && (!source || source.owner !== null)) return 'Эта деревня не может распоряжаться своей казной';
+    if (to !== 'P' && (!target || target.owner !== null)) return 'Получателем должна быть свободная деревня союзника';
+    if (from !== 'P' && source.clanAidDay === g.state.day) return 'Сегодня эта деревня уже отправляла помощь';
+    const amount = 60;
+    if (from === 'P') {
+      if (!g.state.canAfford({ gold: amount })) return `Нужно ${amount} золота в общей казне`;
+      g.state.spend({ gold: amount });
+    } else {
+      if ((source.wealth || 0) < amount) return `В казне нужно ${amount} богатства`;
+      source.wealth -= amount;
+      source.clanAidDay = g.state.day;
+    }
+    if (to === 'P') g.state.add('gold', amount);
+    else target.wealth = Math.max(0, Number(target.wealth) || 0) + amount;
+    const fromName = from === 'P' ? 'деревни хозяина' : `«${source.name}»`;
+    const toName = to === 'P' ? 'деревню хозяина' : `«${target.name}»`;
+    g.bus.emit('toast', { text: `Клановая помощь: ${fromName} → ${toName}, богатство +${amount}`, kind: 'good', share: true });
+    g.bus.emit('rivals:changed', { i: to === 'P' ? null : to });
+    return null;
   }
   clanState(r) {
     const clan = this.rivals.clans().find(c => c.members.includes(r.i));
