@@ -10,6 +10,7 @@ import { renderWorkshop } from './workshop.js';
 import { getGameIconDataUrl } from './rustorePanel.js';
 import { hasAndroidLan, hostBridge, initialJoinAddress } from '../net/transport.js';
 import { browserInvitation, browserInvitationRelation, browserInvitationRole } from '../net/browserPeer.js';
+import { partyReadiness, partyRoleLabel } from '../net/snapState.js';
 
 // Menu symbols use the same line weight and viewbox as the field controls.
 const symbols = {
@@ -72,6 +73,8 @@ export class Menus {
     this.game.bus.on('net:changed', () => {
       const count = this.root.querySelector('[data-net-players]');
       if (count) count.textContent = String(this.game.net.players?.size || 0);
+      const roster = this.root.querySelector('[data-net-roster]');
+      if (roster) roster.replaceChildren(...this._partyRows());
     });
   }
   click() { this.game.audio?.play?.('ui_click'); }
@@ -519,13 +522,24 @@ export class Menus {
   /** Pause menu: open the world to the network / show who and where to connect / close it. */
   _netButton() {
     const net = this.game.net;
-    if (!net || net.isClient) return null;
+    if (!net) return null;
+    if (net.isClient) {
+      const readiness = partyReadiness(net.partyRoster?.() || []);
+      return h('div.zc-net-box',
+      h('div', h('b', 'Совместная партия'), ' · подключены ', h('span', { 'data-net-players': '' }, `${readiness.connected}/${readiness.total}`)),
+      readiness.ready ? h('div.zc-note', 'Все участники подключены — можно вместе развивать деревни и отражать волну.') : h('div.zc-note', 'Ждём подключения участника. Не закрывайте вкладку хозяина мира.'),
+      h('div.zc-net-roster', { 'data-net-roster': '' }, this._partyRows()));
+    }
+    const rosterBox = h('div.zc-net-roster', { 'data-net-roster': '' }, this._partyRows());
     if (net.isHost) {
       const n = net.players?.size || 0;
       const addresses = net.addresses || [];
       const share = hostBridge()?.shareAddress;
+      const readiness = partyReadiness(net.partyRoster?.() || []);
       return h('div.zc-net-box',
-        h('div', h('b', 'Мир открыт для сети'), ' · гостей: ', h('span', { 'data-net-players': '' }, String(n))),
+        h('div', h('b', 'Мир открыт для сети'), ' · подключены ', h('span', { 'data-net-players': '' }, `${readiness.connected}/${readiness.total}`)),
+        h('div.zc-note', readiness.total > 1 ? 'Все подключённые игроки могут начинать первую совместную партию.' : 'Отправьте приглашение другу — он появится здесь вместе со своей деревней или ролью.'),
+        rosterBox,
         net.ws?.invite ? null : h('div.zc-note', 'Друзья вводят этот адрес в меню «Сетевая игра». Держите игру открытой на устройстве хозяина.'),
         ...addresses.map(address => h('div.zc-row',
           h('b', address),
@@ -539,6 +553,17 @@ export class Menus {
         this.btn('Закрыть сеть', () => { net.stop(); this.game.setPaused(true); this._pausePage('home'); }, 'ghost small', glyph('close')));
     }
     return this.btn('Открыть мир для сети', () => this._openForFriends(), '', symbol('friends'));
+  }
+
+  _partyRows() {
+    return (this.game.net?.partyRoster?.() || []).map(p => h('div.zc-net-player',
+      h('span.zc-net-dot' + (p.connected ? '.on' : ''), { 'aria-hidden': 'true' }),
+      h('b', p.name),
+      h('small', partyRoleLabel(p.role) + (p.town ? ` · ${p.town}` : ''),
+        p.clan ? h('span', ` · ${p.clan}`) : null,
+        p.doctrine ? h('span', ` · ${p.doctrine}`) : null,
+        p.goalProgress != null ? h('span', ` · цель ${p.goalProgress}%`) : null,
+        p.goal ? h('span', ` — ${p.goal}`) : null)));
   }
 
   // =============================================================== death
