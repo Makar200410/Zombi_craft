@@ -163,6 +163,9 @@ export class Rivals {
     });
     for (const clan of clans) {
       const strongestEnemy = clans.filter(other => other !== clan).reduce((best, other) => Math.max(best, other.power), 0);
+      const hostileClans = clans.filter(other => other !== clan && clan.members.some(a => other.members.some(b => this.sidesAtWar(a, b))));
+      clan.territory = clan.members.length;
+      clan.fronts = hostileClans.length;
       const wealth = clan.towns.reduce((sum, r) => sum + (Number.isFinite(r.wealth) ? r.wealth : 0), 0)
         + (clan.player ? (this.game.state.resources?.gold || 0) : 0);
       const tiers = [...clan.towns.map(r => r.tier), ...(clan.player ? [Math.min(10, (this.game.state.age | 0) + 1)] : [])];

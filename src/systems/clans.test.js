@@ -61,6 +61,27 @@ test('clan council supplies match the doctrine and cap large alliances', () => {
   });
 });
 
+test('clan summaries expose controlled settlements and hostile fronts', async () => {
+  const { Rivals } = await import('./rivals.js');
+  const rivals = Object.assign(Object.create(Rivals.prototype), {
+    game: { state: { age: 1, resources: { gold: 0 }, clanGoalsClaimed: new Set() } },
+    list: [
+      { i: 0, owner: null, tier: 1, army: 4, wealth: 20 },
+      { i: 1, owner: null, tier: 1, army: 4, wealth: 20 },
+    ],
+    pacts: new Set(['P:0']),
+    wars: new Set(['0:1']),
+    playerDefense: () => 8,
+    _basePower: r => r.army,
+    sidesAtWar(a, b) { return a !== b && ((a === 0 && b === 1) || (a === 1 && b === 0)); },
+  });
+  const [own, enemy] = rivals.clans();
+  assert.equal(own.territory, 2);
+  assert.equal(own.fronts, 1);
+  assert.equal(enemy.territory, 1);
+  assert.equal(enemy.fronts, 1);
+});
+
 test('AI avoids indirect allies but can attack after the pact breaks', async t => {
   const { Rivals } = await import('./rivals.js');
   t.mock.method(Math, 'random', () => 0);
